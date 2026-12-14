@@ -15,6 +15,7 @@ from config import settings
 from routers.admin import require_admin
 from services.screening_store import authenticated_user
 from verification import schemas as s
+from verification.creditchek_webhook import receive as receive_creditchek
 from verification.service import VerificationService, now
 
 logger = logging.getLogger(__name__)
@@ -773,6 +774,11 @@ async def webhook(
     )
     # Lookup endpoints used here are synchronous; no undocumented identity webhook mutates case status.
     return {"received": True}
+
+
+@router.post("/webhooks/creditchek")
+async def creditchek_webhook(request: Request, svc=Depends(service)):
+    return await receive_creditchek(request, svc)
 
 
 @router.post("/jobs/verification-retention")

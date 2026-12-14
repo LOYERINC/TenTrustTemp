@@ -4,16 +4,16 @@
 
 **Release branch:** `codex/verification-demo-release` (local worktree)
 
-**Owner rule:** No production push, deployment, hosted migration, or live switch until all release features work locally, including CreditChek Test mode.
+**Owner rule:** Do not push or deploy TenTrust until the release features work locally. The owner later asked to save CreditChek dashboard Production settings before funding; that configuration change is recorded below. Paid provider calls remain disabled.
 
 ## Decision
 
 | Target | State | Evidence or blocker |
 | --- | --- | --- |
-| Local automated checks | **Passing** | 117 backend tests, 8 verification SQL tests, 14 email/auth tests, 9 email SQL tests, 7 payment unit tests, 7 payment SQL tests, backend lint, TypeScript, and production bundle. |
+| Local automated checks | **Passing** | 121 backend tests, 8 verification SQL tests, 14 email/auth tests, 9 email SQL tests, 7 payment unit tests, 7 payment SQL tests, backend lint, TypeScript, and production bundle. |
 | Full local tenant-to-reviewer walkthrough | **Blocked** | Docker Desktop and local Supabase exhausted available memory on this 8 GB PC before the services became usable. No complete browser walkthrough has run. |
 | Real CreditChek Test API | **Partly verified; direct credit blocked** | The dashboard's copied encrypted Test secret matches the ignored local key, and it created a widget sandbox session with HTTP 200. The same key and documented synthetic BVN reached `/v1/credit/advanced`, but that endpoint returned HTTP 400 requesting production keys. The dashboard Credit Insight page also denied access while the app was in Test status and prompted a switch to Live. No live key was used. |
-| CreditChek Development widget | **Session and staging webhook test passed; user flow incomplete** | The active Development Web SDK setup has BVN identity enabled and liveness off. A fresh Test-key session has BVN pending and reads back as active. The preview opens the synthetic BVN form, then warns of a non-refundable ₦50 charge despite TEST MODE; no lookup was submitted. The staging `sdk.test` event reached a local receiver with a signature header, and the webhook was switched off afterward. No completed verification or TenTrust case integration is claimed. |
+| CreditChek widget | **Production settings saved; delivery off** | The dashboard now shows Production, the stable Render callback URL, and Live secret key signing. The new permanent receiver is implemented and tested locally but has not been deployed, so the dashboard webhook remains off. The earlier staging `sdk.test` event reached a local receiver; no Production delivery or customer verification has been completed. |
 | CreditChek direct Identity and Income | **Blocked in Test** | Direct BVN and NIN calls with the documented synthetic identifier and valid Test key both returned HTTP 400 asking for production keys. Income PDF routes rejected the documented `bvn` field; the dashboard's Income and Identity pages denied access in Test mode. No real statement or ID was submitted. |
 | Future CreditChek Live integration | **Code prepared locally; real Live response unverified** | The adapter follows the published Advanced endpoint, requires a separate Live secret and production mode, rejects mismatched/failed responses, and claims each case before a billable lookup. Mocked Live contract, consent, encryption, and SQL tests pass. Account entitlement, funding, a consented real Live response, and billing must be checked after the authorized switch. |
 | Synthetic demo credit flow | **Code and contract tests passing; browser walkthrough pending** | `ENVIRONMENT=demo` with `CREDITCHEK_CREDIT_ENABLED=false` selects labelled synthetic reports for the published test BVNs. |
@@ -38,7 +38,9 @@
 
 ### Dashboard Go Live checklist inspection
 
-The published Development widget's **Go Live Checklist** shows **2 of 5 done** and says only the first item is required to publish. Setup name/app/SDK type is done. The staging webhook test is also done: CreditChek showed “Test event received”, and the local one-shot receiver logged an `sdk.test` event with a signature header. The diagnostic receiver did not validate the signature, so this does not prove production webhook verification. The open items are **Version chosen** (the page displays Identity BVN, and changing NIN then back to BVN did not update the checklist), **Test session run in Sandbox** (the preview stops at a non-refundable ₦50 warning), and **Wallet covers one verification** (balance ₦0, about 0 verifications). The wallet page offers a minimum ₦10,000 bank-transfer funding plus ₦50 stamp duty; no transfer was made. The session-history page shows rows dated before this widget was created, so those rows cannot establish that our widget test completed. The staging webhook was switched off and the temporary tunnel was stopped. CreditChek rejected an empty Callback URL and retained the expired temporary URL in the disabled staging setting. No Production environment or Live-mode change was made. This checklist is for progressing to Live; it is not required for the already published Development setup.
+Before the Production settings change, the Development widget's **Go Live Checklist** showed **2 of 5 done**. Setup name/app/SDK type was done. The staging webhook test was also done: CreditChek showed “Test event received”, and the local one-shot receiver logged an `sdk.test` event with a signature header. The diagnostic receiver did not validate the signature, so this did not prove production webhook verification. The open items were **Version chosen** (the page displayed Identity BVN, and changing NIN then back to BVN did not update the checklist), **Test session run in Sandbox** (the preview stopped at a non-refundable ₦50 warning), and **Wallet covers one verification** (balance ₦0, about 0 verifications). The wallet page offered a minimum ₦10,000 bank-transfer funding plus ₦50 stamp duty; no transfer was made. The staging webhook was switched off and the temporary tunnel was stopped. CreditChek rejected an empty Callback URL and retained the expired temporary URL in the disabled staging setting.
+
+**Production settings update:** At the owner's request, the widget dashboard was switched to **Production** and saved with Live secret key signing and `https://tentrust-api.onrender.com/api/v1/webhooks/creditchek`. The webhook switch remains **off** because the new handler has not been pushed or deployed. Reloading the dashboard confirmed these settings persisted. The Production checklist displays **1 of 5 done**; the staging webhook test does not count in that view. Wallet funding, a completed preview, a production webhook delivery, and the version item remain open. Switching the dashboard widget did not switch TenTrust's local `.env` or hosted backend to production.
 
 The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) confirms server-side secret keys in a `token` header. The [widget guide](https://docs.creditchek.africa/widget/getstarted/serverside/) says its sandbox key can create a session on the same API host; our Test key did so successfully. This validates the key and widget sandbox, **not** direct Credit Insight Test access. The current widget guide also says credit modules are not available in its v2 SDK. Documentation and dashboard menu links establish that products exist, but they do not establish access for this app or a funded commercial contract. Do not enable Income or Identity based on sample responses alone.
 
@@ -56,6 +58,7 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 - Added `backend/scripts/check_creditchek_test.py` for a synthetic-BVN-only probe that prints status metadata and never keys or report data.
 - Added `backend/verification/creditchek_widget.py` and `backend/scripts/check_creditchek_widget.py` for guarded Test/Live widget session contracts and a safe local Test probe. The Test and future Live Widget IDs are separate; production cannot select the Test key or Widget ID. The adapter is not exposed as a tenant endpoint until consent, case ownership, persistence, webhook handling and completion have been implemented.
 - Ran a one-shot staging webhook test through a temporary tunnel. CreditChek marked the test event received, and the local diagnostic receiver saw the event and a signature header. The staging webhook was then disabled and the tunnel stopped. The diagnostic script is local-only and does not verify signatures or process real customer data.
+- Added a local permanent CreditChek webhook route with matching Test/Live key checks, both documented signature formats, a five-minute window for signed deliveries, encrypted idempotent storage, and fail-closed configuration. Four HTTP tests cover delivery, tampering, expiry, wrong keys, duplicates, and disabled mode. It does not complete a tenant case or claim an identity result.
 - Integrated Brevo email dispatch and event Edge Functions, Auth email templates, queue tests, and local function configuration from the tested source snapshot. Fixed waitlist public-key parsing exposed by the email tests.
 - Recorded the release sequence and gates in `RELEASE_WATERFALL.md`.
 
@@ -63,7 +66,7 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 
 | Check | Result |
 | --- | --- |
-| `python -m unittest discover -s tests` | **117 passed** after the widget contract changes |
+| `python -m unittest discover -s tests` | **121 passed** after the permanent webhook route |
 | `python -m ruff check verification tests/test_verification.py --select E4,E7,E9,F` | **Passed** |
 | `node --liftoff-only --no-wasm-tier-up --test scripts/test-verification-db.mjs` | **8 passed**, including the credit request claim and late-write protection |
 | `npm run test:email` | **14 passed** after integration |
@@ -81,6 +84,7 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 | `python -m unittest tests.test_creditchek_widget -v` | **4 passed** |
 | CreditChek dashboard individual Credit Insight in Test status | **Access denied; prompted Live mode** before any report search |
 | CreditChek staging webhook test | **Passed delivery only**: dashboard marked it received; local receiver logged `sdk.test` and a signature header; signature validation not implemented |
+| Permanent CreditChek webhook HTTP tests | **4 passed**: encrypted receipt, duplicate event hash, tamper/expiry/key rejection, disabled mode |
 | Disposable local Supabase and browser walkthrough | **Not completed: insufficient available RAM** |
 
 The verification SQL tests use an embedded database and verify consent locks, audit, row permissions, revocation purge, and credit migration behavior. They do not replace a running local Supabase, auth, storage, and browser walkthrough.
@@ -95,4 +99,4 @@ The verification SQL tests use an embedded database and verify consent locks, au
 4. **Hosted demo, only after local acceptance:** Confirm Vercel's source branch, inspect hosted migration history, apply missing migrations (including `202612140002_creditchek_request_claim.sql`), set Render demo variables, seed reviewer/property links, deploy the same reviewed commit to Render and Vercel, and run a hosted walkthrough.
 5. **Paid production, after hosted demo:** Complete Mono KYB/photo checks, authorized Paystack live webhook and reconciliation, CreditChek Live Advanced entitlement/funding/pricing and a consented first Live report with billing reconciliation, CreditChek Income/Identity contracts if those products are selected, Brevo sender and inbox/bounce tests, retention scheduling, and legal/pricing review. The current Live code tests cannot prove the account's Live access before that future check.
 
-**Production state:** No source push, Render/Vercel deployment, hosted Supabase migration, or live provider/payment switch was made during this work.
+**Production state:** The CreditChek dashboard widget was set to Production with delivery off. No source push, Render/Vercel deployment, hosted Supabase migration, paid provider call, or payment switch was made during this work.

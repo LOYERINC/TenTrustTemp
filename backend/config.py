@@ -25,6 +25,7 @@ class Settings(BaseSettings):
     CREDITCHEK_TEST_MODE: bool = True
     CREDITCHEK_TEST_WIDGET_ID: str = ""
     CREDITCHEK_LIVE_WIDGET_ID: str = ""
+    CREDITCHEK_WEBHOOK_ENABLED: bool = False
 
     SCREENING_V2_CONSENT_VERSION: str = "2026-10-28-packages-v2"
     SCREENING_V2_ENABLED: bool = False
@@ -106,6 +107,12 @@ class Settings(BaseSettings):
                 "CreditChek credit requires the matching Test/Live secret and mode; "
                 "production also requires the official HTTPS API URL."
             )
+        if self.CREDITCHEK_WEBHOOK_ENABLED and (
+            not self.creditchek_api_key
+            or self.CREDITCHEK_BASE_URL.rstrip("/") != "https://api.creditchek.africa/v1"
+            or (self.ENVIRONMENT == "production") == self.CREDITCHEK_TEST_MODE
+        ):
+            raise ValueError("CreditChek webhook requires the matching Test/Live key and mode.")
         return self
 
     model_config = SettingsConfigDict(
