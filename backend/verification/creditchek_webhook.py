@@ -52,7 +52,12 @@ def authenticate(request: Request, raw: bytes) -> str:
             raise HTTPException(401, "Invalid CreditChek webhook signature.")
         return "signed:" + delivery_id
     legacy = request.headers.get("x-auth-signature")
-    accepted = (secret, settings.CREDITCHEK_APP_WEBHOOK_SECRET)
+    app_secret = (
+        settings.CREDITCHEK_APP_WEBHOOK_SECRET
+        if settings.ENVIRONMENT == "production" and not settings.CREDITCHEK_TEST_MODE
+        else ""
+    )
+    accepted = (secret, app_secret)
     if not legacy or not any(
         candidate and hmac.compare_digest(legacy, candidate) for candidate in accepted
     ):

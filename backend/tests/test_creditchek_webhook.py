@@ -85,6 +85,8 @@ class CreditChekWebhookTests(unittest.TestCase):
     def test_legacy_header_requires_matching_environment_key(self):
         self.assertEqual(self.client.post(PATH, content=BODY,
                                          headers={"x-auth-signature": "test-secret"}).status_code, 200)
+        self.assertEqual(self.client.post(PATH, content=BODY,
+                                         headers={"x-auth-signature": "whsec_" + "a" * 32}).status_code, 401)
         with patch.object(settings, "ENVIRONMENT", "production"), patch.object(
             settings, "CREDITCHEK_TEST_MODE", False
         ):
