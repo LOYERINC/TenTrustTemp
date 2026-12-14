@@ -17,6 +17,16 @@
 | Hosted demo | **Not ready** | Local acceptance is incomplete. The integrated branch has not been pushed or deployed; hosted migrations and configuration remain unchanged. |
 | Paid production | **Not ready** | Provider onboarding, live payment and email delivery, retention scheduling, and legal/pricing gates remain open. |
 
+## CreditChek documentation check (14 December 2026)
+
+| Service from the launch plan | Published API contract | TenTrust and account finding |
+| --- | --- | --- |
+| **Credit Insight: Advanced** | [`GET /v1/credit/advanced`](https://docs.creditchek.africa/nigeria/credit/individuals/advanced/) accepts an 11-digit BVN in the query and the app secret in the `token` header. The documented response combines CRC, First Central, and Credit Registry; the page lists sample BVNs `12345678901` and `98765432101`. | **Implemented behind a disabled flag.** Contract and SQL tests pass. The actual Test key request to this endpoint returned HTTP 400, requesting production keys for that environment. Real Test access is not confirmed. |
+| **Income Insight** | The [PDF upload endpoint](https://docs.creditchek.africa/nigeria/income/uploadpdf/) and [insight endpoint](https://docs.creditchek.africa/nigeria/income/incomeinsights/) require a bank statement PDF, BVN, account details, bank name/code, and an app secret header. The docs describe simulated responses/webhooks using sample BVNs. | **Documented by CreditChek; not integrated into TenTrust.** The current employment step uses tenant-supplied evidence and human review. Account entitlement, test-key behavior, webhook contract, supported bank statements, and pricing remain unverified. |
+| **Identity API** | The documented [BVN](https://docs.creditchek.africa/nigeria/identity/bvnverification/) and [NIN](https://docs.creditchek.africa/nigeria/identity/ninverification/) endpoints use `POST /v1/identity/verifyData` with the identifier in the query and app secret in the `token` header. The NIN sample includes a photo field; this is sample data, not proof that every live response has a photo. | **Documented by CreditChek; not integrated into TenTrust.** The present identity flow uses Mono or synthetic demo data. Account entitlement, consent flow, Test API behavior, live photo availability, and pricing remain unverified. |
+
+The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) confirms server-side secret keys in a `token` header. Documentation and dashboard menu links establish that products exist, but they do not establish access for this app or a funded commercial contract. Do not enable Income or Identity based on sample responses alone.
+
 ## Completed in this local release branch
 
 - Based integration on the newer Render source branch `LOYERINC/TenTrustTemp:codex/public-demo` at `3af0352`, preserving its payment, auth, and screening work. The earlier source snapshot is saved locally as commit `b6820b0`.
@@ -54,6 +64,6 @@ The verification SQL tests use an embedded database and verify consent locks, au
 2. **CreditChek Test contract:** Confirm with CreditChek how Test secrets are authorized for the Advanced endpoint, or obtain its supported sandbox URL. Repeat the synthetic BVN probe with the Test secret and verify encrypted persistence and reviewer decryption. Do not substitute a live key for this gate.
 3. **Other release features:** Exercise email delivery and webhook handling against a disposable local stack; unit and SQL queue tests now pass. Verify payments, existing `/verify` screening, admin operations, and mobile paths in the local walkthrough.
 4. **Hosted demo, only after local acceptance:** Confirm Vercel's source branch, inspect hosted migration history, apply missing migrations, set Render demo variables, seed reviewer/property links, deploy the same reviewed commit to Render and Vercel, and run a hosted walkthrough.
-5. **Paid production, after hosted demo:** Complete Mono KYB/photo checks, authorized Paystack live webhook and reconciliation, CreditChek paid API contract/pricing, Brevo sender and inbox/bounce tests, retention scheduling, and legal/pricing review.
+5. **Paid production, after hosted demo:** Complete Mono KYB/photo checks, authorized Paystack live webhook and reconciliation, CreditChek Income/Identity account entitlement and pricing if those products are selected, Brevo sender and inbox/bounce tests, retention scheduling, and legal/pricing review.
 
 **Production state:** No source push, Render/Vercel deployment, hosted Supabase migration, or live provider/payment switch was made during this work.
