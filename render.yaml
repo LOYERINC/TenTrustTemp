@@ -10,7 +10,7 @@ services:
     healthCheckPath: /health
     envVars:
       - key: ENVIRONMENT
-        value: production
+        value: demo
       - key: PAYMENT_PROVIDER
         value: paystack
       - key: HOST
@@ -71,3 +71,21 @@ services:
         sync: false
       - key: PREMBLY_CHECKS_ENABLED
         value: "false"
+      - key: ENCRYPTION_KEY
+        sync: false
+      - key: HASH_PEPPER
+        sync: false
+      - key: VERIFICATION_JOB_SECRET
+        sync: false
+      - key: CREDITCHEK_SECRET_KEY
+        sync: false
+      - key: CREDITCHEK_CREDIT_ENABLED
+        value: "false"
+      - key: CREDITCHEK_TEST_MODE
+        value: "true"
+      - key: LIVENESS_PROVIDER
+        value: manual_review
+      - key: DATA_RETENTION_DAYS
+        value: "30"
+      - key: VERIFICATION_POLICY_VERSION
+        value: "2026-10-25"

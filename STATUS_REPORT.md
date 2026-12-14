@@ -1,0 +1,59 @@
+# TenTrust pre-launch status report
+
+**Date:** 14 December 2026
+
+**Release branch:** `codex/verification-demo-release` (local worktree)
+
+**Owner rule:** No production push, deployment, hosted migration, or live switch until all release features work locally, including CreditChek Test mode.
+
+## Decision
+
+| Target | State | Evidence or blocker |
+| --- | --- | --- |
+| Local automated checks | **Passing** | 109 backend tests, 8 verification SQL tests, 14 email/auth tests, 9 email SQL tests, 7 payment unit tests, 7 payment SQL tests, backend lint, TypeScript, and production bundle. |
+| Full local tenant-to-reviewer walkthrough | **Blocked** | Docker Desktop and local Supabase exhausted available memory on this 8 GB PC before the services became usable. No complete browser walkthrough has run. |
+| Real CreditChek Test API | **Blocked by provider response** | The Test secret and documented synthetic BVN reached `/v1/credit/advanced`, but CreditChek returned HTTP 400: the endpoint requested production keys for that environment. No live key was used. |
+| Synthetic demo credit flow | **Code and contract tests passing; browser walkthrough pending** | `ENVIRONMENT=demo` with `CREDITCHEK_CREDIT_ENABLED=false` selects labelled synthetic reports for the published test BVNs. |
+| Hosted demo | **Not ready** | Local acceptance is incomplete. The integrated branch has not been pushed or deployed; hosted migrations and configuration remain unchanged. |
+| Paid production | **Not ready** | Provider onboarding, live payment and email delivery, retention scheduling, and legal/pricing gates remain open. |
+
+## Completed in this local release branch
+
+- Based integration on the newer Render source branch `LOYERINC/TenTrustTemp:codex/public-demo` at `3af0352`, preserving its payment, auth, and screening work. The earlier source snapshot is saved locally as commit `b6820b0`.
+- Added the verification API, consent and evidence migrations, CreditChek credit migration, encrypted report handling, admin review route, and tenant verification route.
+- Added a signed-in tenant case creation form, a credit consent step with explicit BVN entry, provider availability policy, and neutral handling of a no-record result.
+- Restricted the mock review shortcut to explicit localhost development demo mode. Hosted visitors need a real case link.
+- Retrieved the CreditChek **Test** secret into the ignored local `backend/.env` only. After the real Test call failed, set `CREDITCHEK_CREDIT_ENABLED=false` locally so the demo uses synthetic data rather than presenting a failing provider check. No key value is in this report or Git.
+- Updated the CreditChek adapter so a provider HTTP 400 is reported as a provider access/configuration failure, with a regression test.
+- Added `backend/scripts/check_creditchek_test.py` for a synthetic-BVN-only probe that prints status metadata and never keys or report data.
+- Integrated Brevo email dispatch and event Edge Functions, Auth email templates, queue tests, and local function configuration from the tested source snapshot. Fixed waitlist public-key parsing exposed by the email tests.
+- Recorded the release sequence and gates in `RELEASE_WATERFALL.md`.
+
+## Local check results
+
+| Check | Result |
+| --- | --- |
+| `python -m unittest discover -s tests` | **109 passed** after the latest backend change |
+| `python -m ruff check verification tests/test_verification.py --select E4,E7,E9,F` | **Passed** |
+| `node --liftoff-only --no-wasm-tier-up --test scripts/test-verification-db.mjs` | **8 passed** after integration |
+| `npm run test:email` | **14 passed** after integration |
+| `npm run test:email:db` | **9 passed** after integration |
+| `npm run test:payments` | **7 passed** earlier on this integrated branch |
+| `npm run test:payments:db` | **7 passed** earlier on this integrated branch |
+| `node --max-old-space-size=1024 node_modules/typescript/bin/tsc --noEmit` | **Passed** after verification and email integration |
+| `npm run build` | **Passed** after verification and email integration |
+| `npm ci --dry-run --offline --ignore-scripts` | **Passed** with the updated lockfile |
+| Real CreditChek Test Advanced request | **Failed at provider: HTTP 400 environment/key mismatch** |
+| Disposable local Supabase and browser walkthrough | **Not completed: insufficient available RAM** |
+
+The verification SQL tests use an embedded database and verify consent locks, audit, row permissions, revocation purge, and credit migration behavior. They do not replace a running local Supabase, auth, storage, and browser walkthrough.
+
+## Remaining waterfall gates
+
+1. **Local environment:** Run disposable Supabase with enough free memory to complete tenant sign-in, case creation, consent, demo identity OTP `123456`, selfie, credit, employment/address, reviewer evidence, and human decision. Record both successful and no-record credit paths.
+2. **CreditChek Test contract:** Confirm with CreditChek how Test secrets are authorized for the Advanced endpoint, or obtain its supported sandbox URL. Repeat the synthetic BVN probe with the Test secret and verify encrypted persistence and reviewer decryption. Do not substitute a live key for this gate.
+3. **Other release features:** Exercise email delivery and webhook handling against a disposable local stack; unit and SQL queue tests now pass. Verify payments, existing `/verify` screening, admin operations, and mobile paths in the local walkthrough.
+4. **Hosted demo, only after local acceptance:** Confirm Vercel's source branch, inspect hosted migration history, apply missing migrations, set Render demo variables, seed reviewer/property links, deploy the same reviewed commit to Render and Vercel, and run a hosted walkthrough.
+5. **Paid production, after hosted demo:** Complete Mono KYB/photo checks, authorized Paystack live webhook and reconciliation, CreditChek paid API contract/pricing, Brevo sender and inbox/bounce tests, retention scheduling, and legal/pricing review.
+
+**Production state:** No source push, Render/Vercel deployment, hosted Supabase migration, or live provider/payment switch was made during this work.

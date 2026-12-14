@@ -11,6 +11,7 @@ const Landing = lazy(() => import('./pages/Landing'));
 const AuthRoutes = lazy(() => import('./AuthRoutes'));
 const Chat = lazy(() => import('./pages/Chat'));
 const TenantVerificationPortal = lazy(() => import('./pages/SandboxTenantPortal'));
+const VerificationCasePortal = lazy(() => import('./pages/TenantVerificationPortal'));
 const TermsOfService = lazy(() => import('./pages/TermsOfService'));
 const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const Pricing = lazy(() => import('./pages/Pricing'));
@@ -36,6 +37,8 @@ export default function App() {
           <Route path="/verify/:token" element={<TenantVerificationPortal />} />
           <Route path="/verify" element={<TenantVerificationPortal />} />
           <Route path="/tenant-check/:token" element={<TenantVerificationPortal />} />
+          <Route path="/verification/:token" element={<VerificationCasePortal />} />
+          <Route path="/verification" element={<VerificationCasePortal />} />
           <Route path="/terms" element={<TermsOfService />} />
           <Route path="/privacy" element={<PrivacyPolicy />} />
         </Routes>

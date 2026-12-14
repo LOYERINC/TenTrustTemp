@@ -11,7 +11,10 @@
     "clean": "rm -rf dist server.js",
     "lint": "tsc --noEmit",
     "test:payments": "node --import tsx --test src/lib/paymentReturn.test.ts",
-    "test:payments:db": "node --liftoff-only --no-wasm-tier-up --test scripts/test-payment-db.mjs"
+    "test:payments:db": "node --liftoff-only --no-wasm-tier-up --test scripts/test-payment-db.mjs",
+    "test:verification:db": "node --liftoff-only --no-wasm-tier-up --test scripts/test-verification-db.mjs",
+    "test:email": "node --import tsx --test --test-concurrency=1 src/lib/supabaseConfig.test.ts src/lib/authLinks.test.ts src/lib/verifyAuthLink.test.ts api/waitlist.test.ts supabase/functions/_shared/email.test.ts",
+    "test:email:db": "node --liftoff-only --no-wasm-tier-up --test --test-concurrency=1 scripts/test-email-db.mjs"
   },
   "dependencies": {
     "@fontsource-variable/dm-sans": "^5.3.0",

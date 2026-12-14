@@ -7,6 +7,7 @@ const Auth = lazy(() => import('./pages/Auth'));
 const AuthLink = lazy(() => import('./pages/AuthLink'));
 const Dashboard = lazy(() => import('./pages/Dashboard'));
 const AdminDashboard = lazy(() => import('./pages/AdminDemoOperations'));
+const VerificationAdminDashboard = lazy(() => import('./pages/AdminDashboard'));
 const Listings = lazy(() => import('./pages/Listings'));
 const KYCForm = lazy(() => import('./pages/KYCForm'));
 const PaymentReturn = lazy(() => import('./pages/PaymentReturn'));
@@ -24,6 +25,7 @@ export default function AuthRoutes() {
     : pathname === '/payments/recover' ? PaymentRecovery
     : pathname === '/dashboard' ? Dashboard
     : pathname === '/admin' ? AdminDashboard
+    : pathname === '/admin/verification' ? VerificationAdminDashboard
     : pathname === '/listings' ? Listings
     : matchPath('/apply/:propertyId', pathname) ? KYCForm
     : Auth;

@@ -17,6 +17,10 @@ class Settings(BaseSettings):
     PREMBLY_CHECKS_ENABLED: bool = False
     MONO_CREDIT_CHECKS_ENABLED: bool = False
     MONO_IDENTITY_CHECKS_ENABLED: bool = False
+    CREDITCHEK_SECRET_KEY: str = Field(default="", repr=False)
+    CREDITCHEK_BASE_URL: str = "https://api.creditchek.africa/v1"
+    CREDITCHEK_CREDIT_ENABLED: bool = False
+    CREDITCHEK_TEST_MODE: bool = True
 
     SCREENING_V2_CONSENT_VERSION: str = "2026-10-28-packages-v2"
     SCREENING_V2_ENABLED: bool = False
