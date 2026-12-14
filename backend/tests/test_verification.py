@@ -940,6 +940,19 @@ class HttpIntegrationTests(unittest.TestCase):
             self.assertEqual(response.status_code, 200, response.text)
         return case
 
+    def test_unlinked_case_has_no_landlord_summary(self):
+        response = self.post(
+            "verification-cases",
+            {"tenant_first_name": "Ada", "monthly_rent_kobo": 40000},
+        )
+        self.assertEqual(response.status_code, 201, response.text)
+        case_id = response.json()["caseId"]
+        summary = self.client.get(
+            "/api/v1/landlord/verification-cases/" + case_id + "/summary",
+            headers=self.landlord,
+        )
+        self.assertEqual(summary.status_code, 404)
+
     def finish_identity(self, case):
         path = "verification-cases/" + case + "/identity"
         self.assertEqual(self.post(path, {"bvn": BVN, "nin": NIN}).status_code, 200)

@@ -51,6 +51,8 @@ class VerificationService:
         if not case:
             raise HTTPException(404, "Verification case not found.")
         if role == "landlord":
+            if not case.get("landlord_id") or not case.get("property_id"):
+                raise HTTPException(404, "Verification summary not found.")
             linked = await self.repo.one(
                 "verification_property_links",
                 property_id="eq." + str(case.get("property_id")),
