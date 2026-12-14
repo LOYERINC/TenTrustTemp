@@ -9,8 +9,9 @@ from unittest.mock import AsyncMock, MagicMock, patch
 import httpx
 from fastapi import FastAPI, HTTPException, Request
 from fastapi.testclient import TestClient
+from pydantic import ValidationError
 
-from config import settings
+from config import Settings, settings
 from routers.admin import require_admin
 from verification import api
 from verification.crypto import Vault, mask_identifier
@@ -295,12 +296,26 @@ class ProviderContractTests(unittest.IsolatedAsyncioTestCase):
             async def get(self, url, params=None, headers=None):
                 calls.append((url, params, headers))
                 if params["bvn"] == "98765432101":
-                    return httpx.Response(200, json={"status": False, "data": None})
+                    return httpx.Response(200, json={
+                        "status": False,
+                        "message": "No credit data available for this borrower",
+                        "error": True,
+                        "data": {},
+                    })
                 return httpx.Response(
                     200,
                     json={
                         "status": True,
-                        "data": {"score": 710, "bureaus": ["CRC", "FirstCentral"]},
+                        "error": False,
+                        "data": {
+                            "bvn": "12345678901",
+                            "score": {"totalNoOfLoans": []},
+                            "bureauStatus": {
+                                "crc": "success",
+                                "firstCentral": "success",
+                                "creditRegistry": "unavailable",
+                            },
+                        },
                     },
                 )
 
@@ -321,7 +336,8 @@ class ProviderContractTests(unittest.IsolatedAsyncioTestCase):
             decrypted = vault.decrypt(
                 hit["result_encrypted"], "case-1:actor-1:credit:creditchek_raw"
             )
-            self.assertEqual(decrypted["data"]["score"], 710)
+            self.assertEqual(decrypted["data"]["bvn"], "12345678901")
+            self.assertEqual(hit["summary"]["bureau_count"], 2)
 
             no_rec = await provider.check("98765432101", "case-1:actor-1:credit")
             self.assertEqual(no_rec["status"], "no_record")
@@ -330,6 +346,89 @@ class ProviderContractTests(unittest.IsolatedAsyncioTestCase):
         self.assertEqual(len(calls), 2)
         self.assertTrue(calls[0][0].endswith("/credit/advanced"))
         self.assertEqual(calls[0][2]["token"], "cc-secret")
+
+    async def test_creditchek_never_records_provider_error_or_wrong_subject_as_no_record(self):
+        responses = [
+            {"status": False, "error": True, "message": "Insufficient balance", "data": {}},
+            {"status": True, "error": False, "data": {"bvn": "98765432101", "score": {}}},
+            {"status": True, "error": False, "data": {"bvn": "12345678901"}},
+        ]
+
+        class Client:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def get(self, *args, **kwargs):
+                return httpx.Response(200, json=responses.pop(0))
+
+        with (
+            patch.object(settings, "CREDITCHEK_CREDIT_ENABLED", True),
+            patch.object(settings, "CREDITCHEK_SECRET_KEY", "test-secret"),
+            patch.object(settings, "CREDITCHEK_TEST_MODE", True),
+            patch.object(settings, "ENVIRONMENT", "demo"),
+            patch("httpx.AsyncClient", return_value=Client()),
+        ):
+            for _ in range(3):
+                with self.assertRaises(HTTPException) as error:
+                    await CreditChekProvider(Vault()).check("12345678901", "test:credit")
+                self.assertEqual(error.exception.status_code, 502)
+
+    async def test_creditchek_live_request_uses_only_live_key_and_fails_closed_in_test_mode(self):
+        calls = []
+
+        class Client:
+            async def __aenter__(self):
+                return self
+
+            async def __aexit__(self, *args):
+                return False
+
+            async def get(self, url, params=None, headers=None):
+                calls.append((url, params, headers))
+                return httpx.Response(200, json={
+                    "status": True,
+                    "error": False,
+                    "data": {"bvn": params["bvn"], "score": {}},
+                })
+
+        with (
+            patch.object(settings, "ENVIRONMENT", "production"),
+            patch.object(settings, "CREDITCHEK_CREDIT_ENABLED", True),
+            patch.object(settings, "CREDITCHEK_SECRET_KEY", "test-secret"),
+            patch.object(settings, "CREDITCHEK_LIVE_SECRET_KEY", "live-secret"),
+            patch.object(settings, "CREDITCHEK_TEST_MODE", False),
+            patch.object(settings, "CREDITCHEK_BASE_URL", "https://api.creditchek.africa/v1"),
+            patch("httpx.AsyncClient", return_value=Client()),
+        ):
+            result = await CreditChekProvider(Vault()).check("11111111111", "test:credit")
+            self.assertEqual(result["status"], "available")
+            self.assertEqual(calls[0][2]["token"], "live-secret")
+            self.assertEqual(calls[0][1], {"bvn": "11111111111"})
+            with patch.object(settings, "CREDITCHEK_TEST_MODE", True):
+                with self.assertRaises(HTTPException) as error:
+                    await CreditChekProvider(Vault()).check("11111111111", "test:credit")
+                self.assertEqual(error.exception.status_code, 503)
+            self.assertEqual(len(calls), 1)
+
+    def test_creditchek_live_configuration_requires_explicit_mode_and_key(self):
+        common = {"_env_file": None, "ENVIRONMENT": "production", "CREDITCHEK_CREDIT_ENABLED": True}
+        with self.assertRaises(ValidationError):
+            Settings(**common, CREDITCHEK_SECRET_KEY="test-secret", CREDITCHEK_LIVE_SECRET_KEY="",
+                     CREDITCHEK_TEST_MODE=False)
+        with self.assertRaises(ValidationError):
+            Settings(**common, CREDITCHEK_LIVE_SECRET_KEY="live-secret", CREDITCHEK_TEST_MODE=True)
+        with self.assertRaises(ValidationError):
+            Settings(**common, CREDITCHEK_LIVE_SECRET_KEY="live-secret", CREDITCHEK_TEST_MODE=False,
+                     CREDITCHEK_BASE_URL="http://api.creditchek.africa/v1")
+        ready = Settings(**common, CREDITCHEK_LIVE_SECRET_KEY="live-secret", CREDITCHEK_TEST_MODE=False)
+        self.assertTrue(ready.creditchek_ready)
+        self.assertEqual(ready.creditchek_api_key, "live-secret")
+        with self.assertRaises(ValidationError):
+            Settings(_env_file=None, ENVIRONMENT="demo", CREDITCHEK_CREDIT_ENABLED=True,
+                     CREDITCHEK_SECRET_KEY="test-secret", CREDITCHEK_TEST_MODE=False)
 
     async def test_creditchek_rejects_test_key_environment_mismatch(self):
         class Client:
@@ -364,7 +463,8 @@ class ProviderContractTests(unittest.IsolatedAsyncioTestCase):
         with (
             patch.object(settings, "ENVIRONMENT", "production"),
             patch.object(settings, "CREDITCHEK_CREDIT_ENABLED", True),
-            patch.object(settings, "CREDITCHEK_SECRET_KEY", "test-key"),
+            patch.object(settings, "CREDITCHEK_LIVE_SECRET_KEY", "live-key"),
+            patch.object(settings, "CREDITCHEK_TEST_MODE", False),
         ):
             self.assertEqual((await api.policy())["credit_status"], "available")
 
@@ -652,11 +752,35 @@ class MemoryRepository:
                 p["type"],
                 "identity_submitted",
             )
+        if name == "verification_begin_credit":
+            existing = await self.one("credit_checks", case_id="eq." + case["id"])
+            if existing and existing["status"] != "not_available":
+                return False
+            row = {
+                **(existing or {"id": str(uuid4()), "case_id": case["id"]}),
+                "status": "checking",
+                "subject_id": p["actor"],
+                "subject_type": p["subject"],
+            }
+            self.tables.setdefault("credit_checks", {})[row["id"]] = row
+            await self.audit(case["id"], p["actor"], p["subject"], "credit_report_requested")
+            return True
+        if name == "verification_fail_credit":
+            existing = await self.one("credit_checks", case_id="eq." + case["id"])
+            if not existing or existing["status"] != "checking":
+                return False
+            self.tables["credit_checks"][existing["id"]]["status"] = "failed"
+            await self.audit(case["id"], p["actor"], p["subject"], "credit_report_failed")
+            return True
         if name == "verification_save_credit":
+            existing = await self.one("credit_checks", case_id="eq." + case["id"])
+            if not existing or existing["status"] != "checking":
+                raise HTTPException(409, "credit request not claimed")
             return await self.write(
                 case["id"],
                 "credit_checks",
                 {
+                    "id": existing["id"],
                     "subject_type": p["subject"],
                     "subject_id": p["actor"],
                     "status": p["status"],
@@ -1117,3 +1241,32 @@ class HttpIntegrationTests(unittest.TestCase):
         credit_items = evidence.json()["credit"]
         self.assertEqual(len(credit_items), 1)
         self.assertEqual(credit_items[0]["report"]["data"]["score"], 725)
+
+    def test_credit_no_record_and_provider_failure_cannot_trigger_repeat_lookup(self):
+        for outcome in ("no_record", "failure"):
+            case = self.setup_case(consent=False)
+            self.post(
+                "verification-cases/" + case + "/consent",
+                {"granted": True, "purposes": ["credit"],
+                 "policy_version": settings.VERIFICATION_POLICY_VERSION},
+            )
+            fake_credit = MagicMock()
+            if outcome == "no_record":
+                fake_credit.check = AsyncMock(return_value={
+                    "status": "no_record", "provider": "creditchek", "result": None,
+                })
+            else:
+                fake_credit.check = AsyncMock(side_effect=HTTPException(
+                    503, "Credit provider is temporarily unavailable."))
+            self.svc.credit = fake_credit
+            first = self.post("verification-cases/" + case + "/credit",
+                              {"bvn": "12345678901"})
+            self.assertEqual(first.status_code, 200 if outcome == "no_record" else 503)
+            again = self.post("verification-cases/" + case + "/credit",
+                              {"bvn": "12345678901"})
+            self.assertEqual(again.status_code, 409)
+            fake_credit.check.assert_awaited_once()
+            row = next(row for row in self.repo.tables["credit_checks"].values()
+                       if row["case_id"] == case)
+            self.assertEqual(row["status"],
+                             "no_record" if outcome == "no_record" else "failed")

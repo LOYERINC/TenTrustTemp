@@ -34,7 +34,7 @@ export default function PrivacyPolicy() {
             Privacy
           </div>
           <h1 className="text-4xl font-heading font-black text-[#0c2340] tracking-tight">Privacy Policy</h1>
-          <p className="text-slate-500 mt-2 text-sm">Last updated: September 2026</p>
+          <p className="text-slate-500 mt-2 text-sm">Last updated: December 2026</p>
           <p className="mt-4 max-w-3xl text-sm leading-6 text-slate-700">In short: we use your details to run the checks you ask for, keep a record of the result, and protect your account. This page tells you what we collect and what you can ask us to change or remove.</p>
         </div>
 
@@ -61,7 +61,7 @@ export default function PrivacyPolicy() {
             <p className="text-sm">We use the information we collect to:</p>
             <ul className="list-disc list-inside text-sm space-y-1.5 pl-2">
               <li>Provide and operate the TenTrust tenant verification service.</li>
-              <li>Process identity and credit checks via Prembly and Mono APIs.</li>
+              <li>Process consented identity and credit checks through our verification providers, including Prembly, Mono, and CreditChek.</li>
               <li>Communicate service updates, billing notices, and support responses.</li>
               <li>Comply with legal obligations under the NDPR and applicable regulations.</li>
               <li>Detect, prevent, and address fraud or security issues.</li>
@@ -70,11 +70,13 @@ export default function PrivacyPolicy() {
 
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-[#0c2340]">4. Third-Party Data Processors</h2>
-            <p className="text-sm">TenTrust uses the following licensed third-party services to process verification data:</p>
+            <p className="text-sm">TenTrust uses third-party services to process verification and account data:</p>
             <div className="grid grid-cols-1 sm:grid-cols-2 gap-3 mt-2">
               {[
-                { name: 'Mono', purpose: 'Credit history lookup via Nigerian credit bureaus (CRC, XDS)', url: 'https://mono.co' },
+                { name: 'Mono', purpose: 'Identity lookup and legacy screening checks', url: 'https://mono.co' },
                 { name: 'Prembly (Identitypass)', purpose: 'BVN & NIN identity verification and KYC screening', url: 'https://prembly.com' },
+                { name: 'CreditChek', purpose: 'Consented credit history lookup through Nigerian credit bureaus', url: 'https://creditchek.africa' },
+                { name: 'Supabase', purpose: 'Authentication, verification records, and private evidence storage', url: 'https://supabase.com' },
                 { name: 'Firebase / Google', purpose: 'Authentication, database, and cloud hosting', url: 'https://firebase.google.com' },
               ].map((p) => (
                 <div key={p.name} className="bg-slate-50 border border-slate-200 rounded-xl p-4">
@@ -88,7 +90,7 @@ export default function PrivacyPolicy() {
 
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-[#0c2340]">5. Data Retention</h2>
-            <p className="text-sm">Tenant verification records are retained for a maximum of 24 months after the date of verification, after which they are securely deleted. Landlord account data is retained for the duration of your account and for 12 months following account closure for legal compliance purposes.</p>
+            <p className="text-sm">Sensitive evidence in the new tenant verification flow is retained for up to 30 days and deleted sooner if consent is withdrawn. Other screening records may be retained for up to 24 months. Landlord account data is retained for the duration of your account and for 12 months following account closure.</p>
           </section>
 
           <section className="space-y-3">

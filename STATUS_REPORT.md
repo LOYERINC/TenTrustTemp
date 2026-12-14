@@ -10,9 +10,10 @@
 
 | Target | State | Evidence or blocker |
 | --- | --- | --- |
-| Local automated checks | **Passing** | 109 backend tests, 8 verification SQL tests, 14 email/auth tests, 9 email SQL tests, 7 payment unit tests, 7 payment SQL tests, backend lint, TypeScript, and production bundle. |
+| Local automated checks | **Passing** | 113 backend tests, 8 verification SQL tests, 14 email/auth tests, 9 email SQL tests, 7 payment unit tests, 7 payment SQL tests, backend lint, TypeScript, and production bundle. |
 | Full local tenant-to-reviewer walkthrough | **Blocked** | Docker Desktop and local Supabase exhausted available memory on this 8 GB PC before the services became usable. No complete browser walkthrough has run. |
 | Real CreditChek Test API | **Partly verified; direct credit blocked** | The dashboard's copied encrypted Test secret matches the ignored local key, and it created a widget sandbox session with HTTP 200. The same key and documented synthetic BVN reached `/v1/credit/advanced`, but that endpoint returned HTTP 400 requesting production keys. The dashboard Credit Insight page also denied access while the app was in Test status and prompted a switch to Live. No live key was used. |
+| Future CreditChek Live integration | **Code prepared locally; real Live response unverified** | The adapter follows the published Advanced endpoint, requires a separate Live secret and production mode, rejects mismatched/failed responses, and claims each case before a billable lookup. Mocked Live contract, consent, encryption, and SQL tests pass. Account entitlement, funding, a consented real Live response, and billing must be checked after the authorized switch. |
 | Synthetic demo credit flow | **Code and contract tests passing; browser walkthrough pending** | `ENVIRONMENT=demo` with `CREDITCHEK_CREDIT_ENABLED=false` selects labelled synthetic reports for the published test BVNs. |
 | Hosted demo | **Not ready** | Local acceptance is incomplete. The integrated branch has not been pushed or deployed; hosted migrations and configuration remain unchanged. |
 | Paid production | **Not ready** | Provider onboarding, live payment and email delivery, retention scheduling, and legal/pricing gates remain open. |
@@ -30,13 +31,14 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 ## Completed in this local release branch
 
 - Based integration on the newer Render source branch `LOYERINC/TenTrustTemp:codex/public-demo` at `3af0352`, preserving its payment, auth, and screening work. The earlier source snapshot is saved locally as commit `b6820b0`.
-- Added the verification API, consent and evidence migrations, CreditChek credit migration, encrypted report handling, admin review route, and tenant verification route.
+- Added the verification API, consent and evidence migrations, both CreditChek credit migrations (including the atomic one-attempt claim), encrypted report handling, admin review route, and tenant verification route.
 - Added a signed-in tenant case creation form, a credit consent step with explicit BVN entry, provider availability policy, and neutral handling of a no-record result.
 - Restricted the mock review shortcut to explicit localhost development demo mode. Hosted visitors need a real case link.
 - Retrieved the CreditChek **Test** secret into the ignored local `backend/.env` only. After the real Test call failed, set `CREDITCHEK_CREDIT_ENABLED=false` locally so the demo uses synthetic data rather than presenting a failing provider check. No key value is in this report or Git.
 - Compared the dashboard's encrypted copy action with the local Test key by SHA-256; they match. A Test-key widget session request succeeded with HTTP 200, isolating the failure to the direct credit endpoint rather than the key format. No CreditChek contact or live-key call was made.
 - Checked the dashboard Credit Insight flow in Test status. Its individual-report page displayed an access-denied notice directing a switch to Live mode. No report search was submitted and no Live switch was made.
 - Updated the CreditChek adapter so a provider HTTP 400 is reported as a provider access/configuration failure, with a regression test.
+- Prepared the future Live adapter without contacting the Live API: separate Test and Live secret variables, explicit production-mode and official-URL guard, strict no-record and subject-BVN checks, bureau-count derivation from provider status, and a database claim that blocks duplicate billable lookups after success, no record, or failure. Updated the reviewer status display and the tenant/provider disclosures. The Live switch checklist is in `backend/verification/README.md`.
 - Added `backend/scripts/check_creditchek_test.py` for a synthetic-BVN-only probe that prints status metadata and never keys or report data.
 - Integrated Brevo email dispatch and event Edge Functions, Auth email templates, queue tests, and local function configuration from the tested source snapshot. Fixed waitlist public-key parsing exposed by the email tests.
 - Recorded the release sequence and gates in `RELEASE_WATERFALL.md`.
@@ -45,15 +47,15 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 
 | Check | Result |
 | --- | --- |
-| `python -m unittest discover -s tests` | **109 passed** after the latest backend change |
+| `python -m unittest discover -s tests` | **113 passed** after the Live-readiness changes |
 | `python -m ruff check verification tests/test_verification.py --select E4,E7,E9,F` | **Passed** |
-| `node --liftoff-only --no-wasm-tier-up --test scripts/test-verification-db.mjs` | **8 passed** after integration |
+| `node --liftoff-only --no-wasm-tier-up --test scripts/test-verification-db.mjs` | **8 passed**, including the credit request claim and late-write protection |
 | `npm run test:email` | **14 passed** after integration |
 | `npm run test:email:db` | **9 passed** after integration |
 | `npm run test:payments` | **7 passed** earlier on this integrated branch |
 | `npm run test:payments:db` | **7 passed** earlier on this integrated branch |
-| `node --max-old-space-size=1024 node_modules/typescript/bin/tsc --noEmit` | **Passed** after verification and email integration |
-| `npm run build` | **Passed** after verification and email integration |
+| `node --max-old-space-size=1024 node_modules/typescript/bin/tsc --noEmit` | **Passed** after the disclosure and reviewer-status changes |
+| `npm run build` | **Passed** after the disclosure and reviewer-status changes |
 | `npm ci --dry-run --offline --ignore-scripts` | **Passed** with the updated lockfile |
 | Real CreditChek Test Advanced request | **Failed at provider: HTTP 400 environment/key mismatch** |
 | CreditChek Test-key widget session request | **HTTP 200: session created**; the key is valid for the documented widget sandbox |
@@ -67,7 +69,7 @@ The verification SQL tests use an embedded database and verify consent locks, au
 1. **Local environment:** Run disposable Supabase with enough free memory to complete tenant sign-in, case creation, consent, demo identity OTP `123456`, selfie, credit, employment/address, reviewer evidence, and human decision. Record both successful and no-record credit paths.
 2. **CreditChek Test contract:** The present dashboard and public Advanced page do not expose a working direct Credit Insight Test route: the dashboard denies Test access, and the API rejects the valid Test key. If CreditChek adds or enables a supported Test route, repeat the synthetic BVN probe and verify encrypted persistence and reviewer decryption. Keep the synthetic demo adapter active until that route works; do not substitute a live key or switch the app to Live to pass this gate. No provider message was sent.
 3. **Other release features:** Exercise email delivery and webhook handling against a disposable local stack; unit and SQL queue tests now pass. Verify payments, existing `/verify` screening, admin operations, and mobile paths in the local walkthrough.
-4. **Hosted demo, only after local acceptance:** Confirm Vercel's source branch, inspect hosted migration history, apply missing migrations, set Render demo variables, seed reviewer/property links, deploy the same reviewed commit to Render and Vercel, and run a hosted walkthrough.
-5. **Paid production, after hosted demo:** Complete Mono KYB/photo checks, authorized Paystack live webhook and reconciliation, CreditChek Income/Identity account entitlement and pricing if those products are selected, Brevo sender and inbox/bounce tests, retention scheduling, and legal/pricing review.
+4. **Hosted demo, only after local acceptance:** Confirm Vercel's source branch, inspect hosted migration history, apply missing migrations (including `202612140002_creditchek_request_claim.sql`), set Render demo variables, seed reviewer/property links, deploy the same reviewed commit to Render and Vercel, and run a hosted walkthrough.
+5. **Paid production, after hosted demo:** Complete Mono KYB/photo checks, authorized Paystack live webhook and reconciliation, CreditChek Live Advanced entitlement/funding/pricing and a consented first Live report with billing reconciliation, CreditChek Income/Identity contracts if those products are selected, Brevo sender and inbox/bounce tests, retention scheduling, and legal/pricing review. The current Live code tests cannot prove the account's Live access before that future check.
 
 **Production state:** No source push, Render/Vercel deployment, hosted Supabase migration, or live provider/payment switch was made during this work.

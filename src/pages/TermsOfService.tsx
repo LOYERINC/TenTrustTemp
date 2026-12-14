@@ -47,7 +47,7 @@ export default function TermsOfService() {
 
           <section className="space-y-3">
             <h2 className="text-lg font-bold text-[#0c2340]">2. Description of Service</h2>
-            <p className="text-sm">TenTrust provides a digital platform for landlords and property managers to conduct identity verification (KYC), credit history checks, and background screening of prospective tenants in Nigeria. Our services integrate with licensed third-party providers including Mono (for financial data) and Prembly (for identity verification).</p>
+            <p className="text-sm">TenTrust provides a digital platform for landlords and property managers to conduct identity verification (KYC), credit history checks, and background screening of prospective tenants in Nigeria. Our services use third-party providers including Mono and Prembly for identity and screening checks, and CreditChek for consented credit history checks.</p>
           </section>
 
           <section className="space-y-3">

@@ -239,7 +239,7 @@ class CreditChekProvider:
         self.vault = vault
 
     async def check(self, bvn: str, context: str) -> dict:
-        if not settings.CREDITCHEK_CREDIT_ENABLED or not settings.CREDITCHEK_SECRET_KEY:
+        if not settings.creditchek_ready:
             raise HTTPException(503, "Credit checks are not configured.")
         if not bvn.isascii() or not bvn.isdigit() or len(bvn) != 11:
             raise HTTPException(422, "Enter a valid 11-digit BVN.")
@@ -250,7 +250,7 @@ class CreditChekProvider:
                 response = await client.get(
                     settings.CREDITCHEK_BASE_URL.rstrip("/") + "/credit/advanced",
                     params={"bvn": bvn},
-                    headers={"token": settings.CREDITCHEK_SECRET_KEY,
+                    headers={"token": settings.creditchek_api_key,
                              "Accept": "application/json"},
                 )
         except httpx.RequestError:
@@ -270,19 +270,39 @@ class CreditChekProvider:
         except ValueError:
             raise HTTPException(502, "Invalid credit provider response.") from None
         data = body.get("data")
-        if body.get("status") is not True or not isinstance(data, dict):
-            # A valid no-hit response is a neutral unavailable state, not a failure.
+        if (
+            body.get("status") is False
+            and isinstance(body.get("message"), str)
+            and body["message"].strip().casefold()
+            == "no credit data available for this borrower"
+        ):
+            # This is CreditChek's documented neutral no-hit response.
             return {"status": "no_record", "provider": "creditchek", "result": None}
+        if body.get("status") is not True or body.get("error") is True:
+            raise HTTPException(502, "Credit provider did not return a report.")
+        if (
+            not isinstance(data, dict)
+            or data.get("bvn") != bvn
+            or not isinstance(data.get("score"), dict)
+        ):
+            raise HTTPException(502, "Invalid credit provider response.")
+        summary = {"report_type": "advanced"}
+        bureau_status = data.get("bureauStatus")
+        if isinstance(bureau_status, dict):
+            summary["bureau_count"] = sum(
+                str(value).casefold() == "success"
+                for value in bureau_status.values()
+            )
         return {
             "status": "available",
             "provider": "creditchek",
             "result_encrypted": self.vault.encrypt(body, context + ":creditchek_raw"),
-            "summary": {"bureau_count": 3, "report_type": "advanced"},
+            "summary": summary,
         }
 
 
 def credit_provider(vault: Vault):
-    if settings.CREDITCHEK_CREDIT_ENABLED and settings.CREDITCHEK_SECRET_KEY:
+    if settings.CREDITCHEK_CREDIT_ENABLED:
         return CreditChekProvider(vault)
     if settings.ENVIRONMENT == "demo":
         return DemoCreditProvider(vault)
@@ -364,7 +384,7 @@ class DemoIdentityProvider:
 
 
 class DemoCreditProvider:
-    """Synthetic CreditChek provider active only when ENVIRONMENT=demo and live CreditChek is unconfigured."""
+    """Synthetic CreditChek provider active when demo credit checks are disabled."""
 
     def __init__(self, vault: Vault):
         self.vault = vault

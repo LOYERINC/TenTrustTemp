@@ -1280,7 +1280,7 @@ export default function TenantVerificationPortal() {
 
                 {demoEnv && (
                   <div className="mb-4 p-3 rounded-xl bg-amber-50 border border-amber-200 text-xs text-amber-900">
-                    <strong>Demo mode active:</strong> Use CreditChek test BVN <code>12345678901</code> (sample report) or <code>98765432101</code> (no record). When no CreditChek test key is configured, this returns synthetic data without querying a bureau.
+                    <strong>Demo mode active:</strong> Use CreditChek sample BVN <code>12345678901</code> (sample report) or <code>98765432101</code> (no record). When the CreditChek provider is disabled, this returns synthetic data without querying a bureau.
                   </div>
                 )}
 

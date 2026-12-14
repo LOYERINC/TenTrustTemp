@@ -324,7 +324,7 @@ export default function AdminDashboard() {
                 {evidence.credit.length === 0 ? <p className="text-slate-500">No credit report submitted.</p> : evidence.credit.map(report => (
                   <div key={report.id} className="p-3 rounded-lg bg-slate-50 border space-y-2">
                     <p>Status: <strong>{report.status}</strong> · Provider: <strong>{report.provider || '—'}</strong></p>
-                    {report.report ? <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(report.report, null, 2)}</pre> : <p>No bureau record returned.</p>}
+                    {report.report ? <pre className="max-h-96 overflow-auto whitespace-pre-wrap break-words text-xs">{JSON.stringify(report.report, null, 2)}</pre> : <p>{report.status === 'no_record' ? 'No bureau record returned.' : report.status === 'failed' ? 'The credit lookup failed; no report was recorded.' : report.status === 'checking' ? 'Credit lookup was started; no report is available yet.' : 'No credit report available.'}</p>}
                   </div>
                 ))}
               </div>

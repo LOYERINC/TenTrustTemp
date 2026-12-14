@@ -5,6 +5,8 @@ from fastapi import HTTPException
 from config import settings
 from verification.crypto import Vault
 from verification.providers import (
+    DemoCreditProvider,
+    DisabledCreditProvider,
     credit_provider,
     identity_provider,
     liveness_provider,
@@ -192,24 +194,41 @@ class VerificationService:
         current = await self.subject_record(
             "credit_checks", case, actor, payload.subject_type
         )
-        if current and current.get("result_encrypted"):
-            raise HTTPException(409, "A credit report already exists for this case.")
-        # Keep an encrypted BVN with the provider request result only in memory;
-        # provider adapter never logs it and the persisted record stores ciphertext.
-        result = await self.credit.check(bvn, self.context(case, actor) + ":credit")
-        if result.get("status") not in ("available", "no_record"):
-            return result
-        provider_name = result.get("provider") or "creditchek"
-        if result.get("result_encrypted"):
+        if isinstance(self.credit, DisabledCreditProvider):
+            return await self.credit.check(bvn, self.context(case, actor) + ":credit")
+        if current and current.get("status") in ("checking", "available", "no_record", "failed"):
+            raise HTTPException(409, "A credit check has already been attempted for this case.")
+        # Validate synthetic fixtures before claiming a case; an invalid demo BVN
+        # must not consume its one permitted check.
+        result = None
+        if isinstance(self.credit, DemoCreditProvider):
+            result = await self.credit.check(bvn, self.context(case, actor) + ":credit")
+        claimed = await self.repo.rpc("verification_begin_credit", case=case["id"],
+                                      actor=actor, subject=payload.subject_type)
+        if not claimed:
+            raise HTTPException(409, "A credit check has already been attempted for this case.")
+        try:
+            if result is None:
+                result = await self.credit.check(bvn, self.context(case, actor) + ":credit")
+            status = result.get("status")
+            encrypted = result.get("result_encrypted")
+            if status not in ("available", "no_record") or bool(encrypted) != (status == "available"):
+                raise HTTPException(502, "Invalid credit provider result.")
+            provider_name = result.get("provider") or "creditchek"
             await self.repo.rpc("verification_save_credit", case=case["id"], actor=actor,
-                subject=payload.subject_type, status="available", provider=provider_name,
-                encrypted=result["result_encrypted"], summary=result.get("summary", {}))
+                subject=payload.subject_type, status=status, provider=provider_name,
+                encrypted=encrypted, summary=result.get("summary", {}) if encrypted else {})
             result.pop("result_encrypted", None)
-        else:
-            await self.repo.rpc("verification_save_credit", case=case["id"], actor=actor,
-                subject=payload.subject_type, status="no_record",
-                provider=provider_name, encrypted=None, summary={})
-        return result
+            return result
+        except Exception:
+            # A timed-out or failed provider call may still have been billed.
+            # Keep this case terminal instead of allowing another automatic call.
+            try:
+                await self.repo.rpc("verification_fail_credit", case=case["id"],
+                                    actor=actor, subject=payload.subject_type)
+            except Exception:
+                pass
+            raise
 
     async def begin_identity(self, case_id, actor, payload, ip):
         case = await self.case(

@@ -1,5 +1,5 @@
 from typing import List, Literal
-from pydantic import Field
+from pydantic import Field, model_validator
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 
@@ -17,7 +17,9 @@ class Settings(BaseSettings):
     PREMBLY_CHECKS_ENABLED: bool = False
     MONO_CREDIT_CHECKS_ENABLED: bool = False
     MONO_IDENTITY_CHECKS_ENABLED: bool = False
+    # The legacy variable is Test-only. Production uses a separate Live secret.
     CREDITCHEK_SECRET_KEY: str = Field(default="", repr=False)
+    CREDITCHEK_LIVE_SECRET_KEY: str = Field(default="", repr=False)
     CREDITCHEK_BASE_URL: str = "https://api.creditchek.africa/v1"
     CREDITCHEK_CREDIT_ENABLED: bool = False
     CREDITCHEK_TEST_MODE: bool = True
@@ -58,6 +60,35 @@ class Settings(BaseSettings):
     @property
     def cors_origins(self) -> List[str]:
         return [origin.strip() for origin in self.ALLOWED_ORIGINS.split(",") if origin.strip()]
+
+    @property
+    def creditchek_api_key(self) -> str:
+        return (
+            self.CREDITCHEK_LIVE_SECRET_KEY
+            if self.ENVIRONMENT == "production"
+            else self.CREDITCHEK_SECRET_KEY
+        )
+
+    @property
+    def creditchek_ready(self) -> bool:
+        if not self.CREDITCHEK_CREDIT_ENABLED or not self.creditchek_api_key:
+            return False
+        if self.ENVIRONMENT == "production":
+            return (
+                not self.CREDITCHEK_TEST_MODE
+                and self.CREDITCHEK_BASE_URL.rstrip("/")
+                == "https://api.creditchek.africa/v1"
+            )
+        return self.CREDITCHEK_TEST_MODE
+
+    @model_validator(mode="after")
+    def validate_creditchek_mode(self):
+        if self.CREDITCHEK_CREDIT_ENABLED and not self.creditchek_ready:
+            raise ValueError(
+                "CreditChek credit requires the matching Test/Live secret and mode; "
+                "production also requires the official HTTPS API URL."
+            )
+        return self
 
     model_config = SettingsConfigDict(
         env_file=".env",

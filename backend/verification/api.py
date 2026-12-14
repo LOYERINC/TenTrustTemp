@@ -127,8 +127,8 @@ async def policy():
         "credit": "CreditChek multi-bureau report; requires separate tenant consent.",
         "liveness": "A reviewer compares your selfie to the available NIN photo.",
         "credit_status": "available" if (
-            settings.ENVIRONMENT == "demo"
-            or (settings.CREDITCHEK_CREDIT_ENABLED and settings.CREDITCHEK_SECRET_KEY)
+            (settings.ENVIRONMENT == "demo" and not settings.CREDITCHEK_CREDIT_ENABLED)
+            or settings.creditchek_ready
         ) else "not_available",
         "decision": "Human review required; evidence completeness is not a rental eligibility score.",
     }

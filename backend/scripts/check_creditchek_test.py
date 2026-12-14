@@ -12,15 +12,13 @@ from config import settings
 
 
 async def main():
-    if not settings.CREDITCHEK_TEST_MODE or not settings.CREDITCHEK_CREDIT_ENABLED:
-        raise SystemExit("CreditChek test mode and credit checks must both be enabled.")
-    if not settings.CREDITCHEK_SECRET_KEY:
-        raise SystemExit("CREDITCHEK_SECRET_KEY is missing.")
+    if settings.ENVIRONMENT == "production" or not settings.creditchek_ready:
+        raise SystemExit("CreditChek Test mode and its Test key must be enabled outside production.")
     async with httpx.AsyncClient(timeout=30) as client:
         response = await client.get(
             settings.CREDITCHEK_BASE_URL.rstrip("/") + "/credit/advanced",
             params={"bvn": "12345678901"},
-            headers={"token": settings.CREDITCHEK_SECRET_KEY, "Accept": "application/json"},
+            headers={"token": settings.creditchek_api_key, "Accept": "application/json"},
         )
     try:
         body = response.json()

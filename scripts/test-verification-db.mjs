@@ -104,7 +104,7 @@ test('verification migrations, consent locks, audit, retention and permissions',
       await db.exec('reset role');
     });
 
-    await t.test('creditchek migration enforces credit consent and purges encrypted report on revocation', async () => {
+    await t.test('creditchek claim prevents repeat billing and revocation purges the report', async () => {
       const c=await create();
       await consent(c.id);
       await assert.rejects(
@@ -113,14 +113,52 @@ test('verification migrations, consent locks, audit, retention and permissions',
       );
       const c2=await create();
       await db.query('select public.verification_consent($1,$2,$3,$4,$5,$6,$7)',[c2.id,tenant,'tenant',JSON.stringify(['identity','credit']),'2026-10-25','encrypted-ip','encrypted-agent']);
+      await db.exec('set role authenticated');
+      try {
+        await assert.rejects(db.query('select public.verification_begin_credit($1,$2,$3)',[c2.id,tenant,'tenant']),/permission denied/);
+      } finally {
+        await db.exec('reset role');
+      }
+      await assert.rejects(
+        db.query('select public.verification_save_credit($1,$2,$3,$4,$5,$6,$7)',[c2.id,tenant,'tenant','available','creditchek','encrypted-report',JSON.stringify({bureau_count:3})]),
+        /credit request not claimed/
+      );
+      assert.equal(await scalar('select public.verification_begin_credit($1,$2,$3)',[c2.id,tenant,'tenant']),true);
+      assert.equal(await scalar('select public.verification_begin_credit($1,$2,$3)',[c2.id,tenant,'tenant']),false);
       const saved=await scalar('select public.verification_save_credit($1,$2,$3,$4,$5,$6,$7)',[c2.id,tenant,'tenant','available','creditchek','encrypted-report',JSON.stringify({bureau_count:3})]);
       assert.equal(saved.status,'available');
       assert.equal(saved.provider,'creditchek');
       assert.equal(await scalar("select count(*) from public.verification_events where case_id=$1 and event_type='credit_report_received'",[c2.id]),1);
+      await assert.rejects(
+        db.query('select public.verification_save_credit($1,$2,$3,$4,$5,$6,$7)',[c2.id,tenant,'tenant','available','creditchek','encrypted-report',JSON.stringify({bureau_count:3})]),
+        /credit request not claimed/
+      );
       await db.query('select public.verification_purge_case($1,$2,true)',[c2.id,tenant]);
       const row=(await db.query('select result_encrypted, summary from public.credit_checks where case_id=$1',[c2.id])).rows[0];
       assert.equal(row.result_encrypted,null);
       assert.deepEqual(row.summary,{});
+
+      const c3=await create();
+      await db.query('select public.verification_consent($1,$2,$3,$4,$5,$6,$7)',[c3.id,tenant,'tenant',JSON.stringify(['credit']),'2026-10-25','encrypted-ip','encrypted-agent']);
+      assert.equal(await scalar('select public.verification_begin_credit($1,$2,$3)',[c3.id,tenant,'tenant']),true);
+      const noRecord=await scalar('select public.verification_save_credit($1,$2,$3,$4,$5,$6,$7)',[c3.id,tenant,'tenant','no_record','creditchek',null,JSON.stringify({})]);
+      assert.equal(noRecord.status,'no_record');
+      assert.equal(await scalar('select public.verification_begin_credit($1,$2,$3)',[c3.id,tenant,'tenant']),false);
+
+      const c4=await create();
+      await db.query('select public.verification_consent($1,$2,$3,$4,$5,$6,$7)',[c4.id,tenant,'tenant',JSON.stringify(['credit']),'2026-10-25','encrypted-ip','encrypted-agent']);
+      assert.equal(await scalar('select public.verification_begin_credit($1,$2,$3)',[c4.id,tenant,'tenant']),true);
+      assert.equal(await scalar('select public.verification_fail_credit($1,$2,$3)',[c4.id,tenant,'tenant']),true);
+      assert.equal(await scalar('select public.verification_begin_credit($1,$2,$3)',[c4.id,tenant,'tenant']),false);
+
+      const c5=await create();
+      await db.query('select public.verification_consent($1,$2,$3,$4,$5,$6,$7)',[c5.id,tenant,'tenant',JSON.stringify(['credit']),'2026-10-25','encrypted-ip','encrypted-agent']);
+      assert.equal(await scalar('select public.verification_begin_credit($1,$2,$3)',[c5.id,tenant,'tenant']),true);
+      await db.query('select public.verification_purge_case($1,$2,true)',[c5.id,tenant]);
+      await assert.rejects(
+        db.query('select public.verification_save_credit($1,$2,$3,$4,$5,$6,$7)',[c5.id,tenant,'tenant','available','creditchek','late-report',JSON.stringify({})]),
+        /credit consent required/
+      );
     });
   } finally { await db.close(); }
 });
