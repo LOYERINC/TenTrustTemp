@@ -23,6 +23,8 @@ class Settings(BaseSettings):
     CREDITCHEK_BASE_URL: str = "https://api.creditchek.africa/v1"
     CREDITCHEK_CREDIT_ENABLED: bool = False
     CREDITCHEK_TEST_MODE: bool = True
+    CREDITCHEK_TEST_WIDGET_ID: str = ""
+    CREDITCHEK_LIVE_WIDGET_ID: str = ""
 
     SCREENING_V2_CONSENT_VERSION: str = "2026-10-28-packages-v2"
     SCREENING_V2_ENABLED: bool = False
@@ -68,6 +70,22 @@ class Settings(BaseSettings):
             if self.ENVIRONMENT == "production"
             else self.CREDITCHEK_SECRET_KEY
         )
+
+    @property
+    def creditchek_widget_id(self) -> str:
+        return (
+            self.CREDITCHEK_LIVE_WIDGET_ID
+            if self.ENVIRONMENT == "production"
+            else self.CREDITCHEK_TEST_WIDGET_ID
+        )
+
+    @property
+    def creditchek_widget_ready(self) -> bool:
+        if not self.creditchek_api_key or not self.creditchek_widget_id:
+            return False
+        if self.CREDITCHEK_BASE_URL.rstrip("/") != "https://api.creditchek.africa/v1":
+            return False
+        return not self.CREDITCHEK_TEST_MODE if self.ENVIRONMENT == "production" else self.CREDITCHEK_TEST_MODE
 
     @property
     def creditchek_ready(self) -> bool:
