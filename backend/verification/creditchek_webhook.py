@@ -23,13 +23,17 @@ MAX_AGE_SECONDS = 300
 
 def authenticate(request: Request, raw: bytes) -> str:
     """Return a stable delivery identifier only after signature verification."""
-    if not settings.CREDITCHEK_WEBHOOK_ENABLED or not settings.creditchek_api_key:
+    if not settings.CREDITCHEK_WEBHOOK_ENABLED or not (
+        settings.creditchek_api_key or settings.CREDITCHEK_APP_WEBHOOK_SECRET
+    ):
         raise HTTPException(503, "CreditChek webhook is not configured.")
     secret = settings.creditchek_api_key
     delivery_id = request.headers.get("webhook-id")
     timestamp = request.headers.get("webhook-timestamp")
     signature = request.headers.get("webhook-signature")
     if any((delivery_id, timestamp, signature)):
+        if not secret:
+            raise HTTPException(401, "Invalid CreditChek webhook signature.")
         if not all((delivery_id, timestamp, signature)) or len(delivery_id) > 200:
             raise HTTPException(401, "Invalid CreditChek webhook signature.")
         try:
@@ -48,7 +52,10 @@ def authenticate(request: Request, raw: bytes) -> str:
             raise HTTPException(401, "Invalid CreditChek webhook signature.")
         return "signed:" + delivery_id
     legacy = request.headers.get("x-auth-signature")
-    if not legacy or not hmac.compare_digest(legacy, secret):
+    accepted = (secret, settings.CREDITCHEK_APP_WEBHOOK_SECRET)
+    if not legacy or not any(
+        candidate and hmac.compare_digest(legacy, candidate) for candidate in accepted
+    ):
         raise HTTPException(401, "Invalid CreditChek webhook signature.")
     return "legacy:" + hashlib.sha256(raw).hexdigest()
 

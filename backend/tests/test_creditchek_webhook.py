@@ -9,7 +9,7 @@ from unittest.mock import AsyncMock, MagicMock, patch
 from fastapi import FastAPI
 from fastapi.testclient import TestClient
 
-from config import settings
+from config import Settings, settings
 from verification import api
 from verification.crypto import Vault
 
@@ -27,6 +27,7 @@ class CreditChekWebhookTests(unittest.TestCase):
             patch.object(settings, "CREDITCHEK_WEBHOOK_ENABLED", True),
             patch.object(settings, "CREDITCHEK_SECRET_KEY", "test-secret"),
             patch.object(settings, "CREDITCHEK_LIVE_SECRET_KEY", "live-secret"),
+            patch.object(settings, "CREDITCHEK_APP_WEBHOOK_SECRET", "whsec_" + "a" * 32),
             patch.object(settings, "ENCRYPTION_KEY", base64.b64encode(b"k" * 32).decode()),
             patch.object(settings, "HASH_PEPPER", "p" * 32),
         ]
@@ -91,6 +92,8 @@ class CreditChekWebhookTests(unittest.TestCase):
                                              headers={"x-auth-signature": "test-secret"}).status_code, 401)
             self.assertEqual(self.client.post(PATH, content=BODY,
                                              headers={"x-auth-signature": "live-secret"}).status_code, 200)
+            self.assertEqual(self.client.post(PATH, content=BODY,
+                                             headers={"x-auth-signature": "whsec_" + "a" * 32}).status_code, 200)
 
     def test_disabled_or_invalid_payload_never_reaches_storage(self):
         with patch.object(settings, "CREDITCHEK_WEBHOOK_ENABLED", False):
@@ -99,3 +102,17 @@ class CreditChekWebhookTests(unittest.TestCase):
         self.assertEqual(self.client.post(PATH, content=b"[]",
                                           headers=self.signed_headers(body=b"[]")).status_code, 400)
         self.svc.repo.store.request.assert_not_awaited()
+
+    def test_app_webhook_secret_format_and_production_mode_are_checked(self):
+        valid = Settings(_env_file=None, ENVIRONMENT="production",
+                         CREDITCHEK_TEST_MODE=False,
+                         CREDITCHEK_WEBHOOK_ENABLED=True,
+                         CREDITCHEK_APP_WEBHOOK_SECRET="whsec_" + "a" * 32)
+        self.assertEqual(len(valid.CREDITCHEK_APP_WEBHOOK_SECRET), 38)
+        with self.assertRaises(ValueError):
+            Settings(_env_file=None, CREDITCHEK_APP_WEBHOOK_SECRET="whsec_short")
+        with self.assertRaises(ValueError):
+            Settings(_env_file=None, ENVIRONMENT="production",
+                     CREDITCHEK_TEST_MODE=True,
+                     CREDITCHEK_WEBHOOK_ENABLED=True,
+                     CREDITCHEK_APP_WEBHOOK_SECRET="whsec_" + "a" * 32)
