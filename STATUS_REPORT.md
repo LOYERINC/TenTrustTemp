@@ -10,13 +10,13 @@
 
 | Target | State | Evidence or blocker |
 | --- | --- | --- |
-| Local automated checks | **Passing** | 121 backend tests, 8 verification SQL tests, 14 email/auth tests, 9 email SQL tests, 7 payment unit tests, 7 payment SQL tests, backend lint, TypeScript, and production bundle. |
-| Full local tenant-to-reviewer walkthrough | **Blocked** | Docker Desktop and local Supabase exhausted available memory on this 8 GB PC before the services became usable. No complete browser walkthrough has run. |
+| Local automated checks | **Passing** | 122 backend tests, 8 verification SQL tests, 14 email/auth tests, 9 email SQL tests, 7 payment unit tests, 7 payment SQL tests, backend lint, TypeScript, and production bundle. |
+| Full local tenant-to-reviewer walkthrough | **Partial** | A reduced local Supabase stack ran all 14 migrations and supported real Auth, webhook, consent, credit, and identity OTP checks. Storage upload and the reviewer browser decision remain untested because C: fell below 1 GB free while Docker was running. |
 | Real CreditChek Test API | **Partly verified; direct credit blocked** | The dashboard's copied encrypted Test secret matches the ignored local key, and it created a widget sandbox session with HTTP 200. The same key and documented synthetic BVN reached `/v1/credit/advanced`, but that endpoint returned HTTP 400 requesting production keys. The dashboard Credit Insight page also denied access while the app was in Test status and prompted a switch to Live. No live key was used. |
 | CreditChek widget and app webhooks | **Production settings saved; app still Test** | The widget dashboard shows Production, the stable Render callback URL, and Live secret key signing, with its webhook off. A separate Apps-level Production endpoint was registered and marked Enabled immediately. Its app remains Test, delivery logs are empty, and the new receiver has not been deployed. No Production delivery or customer verification has been completed. |
 | CreditChek direct Identity and Income | **Blocked in Test** | Direct BVN and NIN calls with the documented synthetic identifier and valid Test key both returned HTTP 400 asking for production keys. Income PDF routes rejected the documented `bvn` field; the dashboard's Income and Identity pages denied access in Test mode. No real statement or ID was submitted. |
 | Future CreditChek Live integration | **Code prepared locally; real Live response unverified** | The adapter follows the published Advanced endpoint, requires a separate Live secret and production mode, rejects mismatched/failed responses, and claims each case before a billable lookup. Mocked Live contract, consent, encryption, and SQL tests pass. Account entitlement, funding, a consented real Live response, and billing must be checked after the authorized switch. |
-| Synthetic demo credit flow | **Code and contract tests passing; browser walkthrough pending** | `ENVIRONMENT=demo` with `CREDITCHEK_CREDIT_ENABLED=false` selects labelled synthetic reports for the published test BVNs. |
+| Synthetic demo credit flow | **Local API and database checks passing; browser walkthrough pending** | With `ENVIRONMENT=demo` and live CreditChek calls disabled, synthetic BVNs produced both `available` and `no_record` through authenticated local API calls. The available report was stored encrypted. |
 | Hosted demo | **Not ready** | Local acceptance is incomplete. The integrated branch has not been pushed or deployed; hosted migrations and configuration remain unchanged. |
 | Paid production | **Not ready** | Provider onboarding, live payment and email delivery, retention scheduling, and legal/pricing gates remain open. |
 
@@ -63,6 +63,8 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 - Added `backend/verification/creditchek_widget.py` and `backend/scripts/check_creditchek_widget.py` for guarded Test/Live widget session contracts and a safe local Test probe. The Test and future Live Widget IDs are separate; production cannot select the Test key or Widget ID. The adapter is not exposed as a tenant endpoint until consent, case ownership, persistence, webhook handling and completion have been implemented.
 - Ran a one-shot staging webhook test through a temporary tunnel. CreditChek marked the test event received, and the local diagnostic receiver saw the event and a signature header. The staging webhook was then disabled and the tunnel stopped. The diagnostic script is local-only and does not verify signatures or process real customer data.
 - Added a local permanent CreditChek webhook route with matching Test/Live key checks, both documented signature formats, a five-minute window for signed deliveries, encrypted idempotent storage, and fail-closed configuration. Four HTTP tests cover delivery, tampering, expiry, wrong keys, duplicates, and disabled mode. It does not complete a tenant case or claim an identity result.
+- Started a reduced local Supabase stack (database, Auth, REST, and gateway) after closing unneeded heavy apps; applied all 14 migrations. A signed local HTTP webhook delivery was accepted and stored encrypted once, a duplicate was idempotent, and an invalid signature was rejected with HTTP 401.
+- Signed in synthetic local users and checked case creation, the credit-consent lock, both demo credit results, and audit rows against the local database. Fixed the demo identity session encryption context mismatch found by the local OTP flow; sending and verifying test OTP `123456` then both returned HTTP 200. The repeated synthetic BVN correctly went to manual review because several local test users shared it.
 - Integrated Brevo email dispatch and event Edge Functions, Auth email templates, queue tests, and local function configuration from the tested source snapshot. Fixed waitlist public-key parsing exposed by the email tests.
 - Recorded the release sequence and gates in `RELEASE_WATERFALL.md`.
 
@@ -70,8 +72,8 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 
 | Check | Result |
 | --- | --- |
-| `python -m unittest discover -s tests` | **122 passed** after the app webhook secret tests |
-| `python -m ruff check verification tests/test_verification.py --select E4,E7,E9,F` | **Passed** |
+| `python -m unittest discover -s tests` | **122 passed** after the demo OTP fix |
+| `python -m ruff check verification tests/test_verification.py tests/test_creditchek_webhook.py --select E4,E7,E9,F` | **Passed** |
 | `node --liftoff-only --no-wasm-tier-up --test scripts/test-verification-db.mjs` | **8 passed**, including the credit request claim and late-write protection |
 | `npm run test:email` | **14 passed** after integration |
 | `npm run test:email:db` | **9 passed** after integration |
@@ -89,13 +91,17 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 | CreditChek dashboard individual Credit Insight in Test status | **Access denied; prompted Live mode** before any report search |
 | CreditChek staging webhook test | **Passed delivery only**: dashboard marked it received; local receiver logged `sdk.test` and a signature header; signature validation not implemented |
 | Permanent CreditChek webhook HTTP tests | **4 passed**: encrypted receipt, duplicate event hash, tamper/expiry/key rejection, disabled mode |
-| Disposable local Supabase and browser walkthrough | **Not completed: insufficient available RAM** |
+| Reduced local Supabase with all migrations | **Passed**: database, Auth, REST, and gateway started; all 14 migrations applied |
+| Local CreditChek webhook HTTP and database flow | **Passed**: invalid signature 401, signed delivery 200, encrypted event stored, duplicate 200 without a second row |
+| Local tenant consent and demo credit API | **Passed**: credit denied before consent; consent accepted; synthetic BVNs returned `available` and `no_record`; available report encrypted with audit entries |
+| Local demo identity OTP | **Passed after fix**: start, OTP send, and OTP verify returned HTTP 200; reused synthetic BVN entered manual review |
+| Full browser upload and reviewer decision | **Pending**: Storage was excluded to fit RAM; C: fell below 1 GB free before it could be added. Docker was stopped; about 1.6 GB was free afterward. |
 
-The verification SQL tests use an embedded database and verify consent locks, audit, row permissions, revocation purge, and credit migration behavior. They do not replace a running local Supabase, auth, storage, and browser walkthrough.
+The verification SQL tests use an embedded database and verify consent locks, audit, row permissions, revocation purge, and credit migration behavior. The reduced local stack additionally exercised real local Postgres and Auth. It did not include Storage or complete the tenant-to-reviewer browser walkthrough.
 
 ## Remaining waterfall gates
 
-1. **Local environment:** Run disposable Supabase with enough free memory to complete tenant sign-in, case creation, consent, demo identity OTP `123456`, selfie, credit, employment/address, reviewer evidence, and human decision. Record both successful and no-record credit paths.
+1. **Local environment:** Free enough C: disk space to run local Supabase Storage alongside the reduced stack, then complete selfie upload, employment/address evidence, reviewer evidence access, and human decision in a browser. Tenant sign-in, case creation, consent, OTP, and both credit results have passed through the local API and database. Recheck the complete flow after Storage is available.
 2. **CreditChek Test contract:** The present dashboard and public Advanced page do not expose a working direct Credit Insight Test route: the dashboard denies Test access, and the API rejects the valid Test key. If CreditChek adds or enables a supported Test route, repeat the synthetic BVN probe and verify encrypted persistence and reviewer decryption. Keep the synthetic demo adapter active until that route works; do not substitute a live key or switch the app to Live to pass this gate. No provider message was sent.
    - For **widget identity/liveness**, finish a no-charge Test verification and confirm the session reaches `completed` using the server API. The Development widget is configured, but the preview warns of a non-refundable charge at the final step. Then design the TenTrust consented case binding, encrypted profile/photo storage, webhook verification and retention before putting the widget into the tenant flow.
    - For **Income Insight and direct Identity**, obtain a CreditChek supported Test contract or account entitlement that accepts the Test key. The published Income request docs conflict with the observed `bvn` validation. Keep these direct calls disabled in TenTrust until a successful synthetic response and webhook contract can be tested; do not use Live to bypass the Test gate.

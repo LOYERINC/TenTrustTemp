@@ -494,7 +494,7 @@ class ProviderContractTests(unittest.IsolatedAsyncioTestCase):
 
             session = await id_prov.begin_bvn(BVN, "ctx")
             self.assertIn("phone", session.methods)
-            raw_session = vault.decrypt(session.encrypted_session, "ctx:bvn_session")
+            raw_session = vault.decrypt(session.encrypted_session, "ctx:session")
             with self.assertRaises(HTTPException) as bad_otp:
                 await id_prov.complete_bvn(raw_session, "000000", "ctx")
             self.assertEqual(bad_otp.exception.status_code, 422)

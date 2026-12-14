@@ -324,7 +324,7 @@ class DemoIdentityProvider:
     async def begin_bvn(self, bvn: str, context: str) -> IdentitySession:
         return IdentitySession(
             encrypted_session=self.vault.encrypt(
-                "demo-bvn-" + bvn[-4:], context + ":bvn_session"
+                "demo-bvn-" + bvn[-4:], context + ":session"
             ),
             methods=["phone", "email"],
         )
