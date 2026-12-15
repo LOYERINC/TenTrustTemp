@@ -19,6 +19,7 @@ from routers.mono import mono_service
 from routers.screenings import _tenant_rate_limit
 from services.package_policy import NEW_PACKAGES, statement_required
 from services.screening_store import SupabaseStore, get_http_client, hash_token, authenticated_user
+from services.supabase_keys import service_headers
 from services.prembly_service import prembly_service
 from services.manual_identity import manual_case, consent_version, encrypt, decrypt
 
@@ -152,7 +153,7 @@ async def upload(token: str, kind: str, request: Request):
         suffix = "webm" if media == "video/webm" else "mp4"
     key = f"{row['id']}/{uuid4()}.{suffix}"
     client = get_http_client("supabase")
-    headers = {"apikey": settings.SUPABASE_SERVICE_ROLE_KEY, "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}", "Content-Type": media, "x-upsert": "false"}
+    headers = {**service_headers(), "Content-Type": media, "x-upsert": "false"}
     response = await client.post(f"{store.base_url}/storage/v1/object/{BUCKET}/{key}", headers=headers, content=body)
     if response.status_code >= 400: raise HTTPException(503, "Upload failed. Please try again.")
     try:
@@ -202,7 +203,7 @@ async def staff_file(evidence_id: UUID, user=Depends(require_admin)):
     store = SupabaseStore()
     item = await store.get_one("screening_private_evidence", {"id": f"eq.{evidence_id}"})
     if not item or not item.get("object_key"): raise HTTPException(404, "File not found.")
-    response = await get_http_client("supabase").get(f"{store.base_url}/storage/v1/object/{BUCKET}/{item['object_key']}", headers={"apikey": settings.SUPABASE_SERVICE_ROLE_KEY, "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}"})
+    response = await get_http_client("supabase").get(f"{store.base_url}/storage/v1/object/{BUCKET}/{item['object_key']}", headers=service_headers())
     if response.status_code != 200: raise HTTPException(503, "File is not available. Try later.")
     await store.insert("screening_evidence_audit", {"screening_id": item["screening_id"], "staff_id": user["id"], "action": "file_read", "evidence_id": str(evidence_id)})
     return Response(response.content, media_type="application/octet-stream", headers={"Content-Disposition": 'attachment; filename="private-evidence"', "Cache-Control": "no-store", "X-Content-Type-Options": "nosniff"})

@@ -6,6 +6,7 @@ import httpx
 from fastapi import HTTPException
 
 from config import settings
+from services.supabase_keys import service_headers
 from verification.schemas import EvidenceFile
 
 
@@ -14,10 +15,7 @@ class EvidenceStorage:
         self.bucket = bucket or settings.VERIFICATION_STORAGE_BUCKET
 
     def _headers(self):
-        return {
-            "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-            "Authorization": "Bearer " + settings.SUPABASE_SERVICE_ROLE_KEY,
-        }
+        return service_headers()
 
     def _base(self):
         return settings.SUPABASE_URL.rstrip("/") + "/storage/v1"

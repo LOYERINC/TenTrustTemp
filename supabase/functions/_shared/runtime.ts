@@ -21,10 +21,12 @@ export async function authorized(request: Request, secret: string) {
 }
 
 export async function rpc<T>(name: string, args: Record<string, unknown> = {}): Promise<T> {
-  const service = required('SUPABASE_SERVICE_ROLE_KEY');
+  const newKeys = edge.env.get('SUPABASE_SECRET_KEYS');
+  const service = newKeys ? JSON.parse(newKeys).default as string : required('SUPABASE_SERVICE_ROLE_KEY');
+  if (!service) throw new Error('Missing server configuration');
   const response = await fetch(`${required('SUPABASE_URL')}/rest/v1/rpc/${name}`, {
     method: 'POST', signal: AbortSignal.timeout(5_000),
-    headers: { apikey: service, Authorization: `Bearer ${service}`, 'Content-Type': 'application/json' },
+    headers: { apikey: service, ...(service.startsWith('sb_secret_') ? {} : { Authorization: `Bearer ${service}` }), 'Content-Type': 'application/json' },
     body: JSON.stringify(args),
   });
   if (!response.ok) throw new Error('Database operation failed');

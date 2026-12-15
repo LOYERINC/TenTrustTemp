@@ -7,6 +7,7 @@ import httpx
 from fastapi import HTTPException
 
 from config import settings
+from services.supabase_keys import service_headers
 
 logger = logging.getLogger(__name__)
 _http_clients: Dict[str, httpx.AsyncClient] = {}
@@ -48,11 +49,7 @@ class SupabaseStore:
         self.base_url = settings.SUPABASE_URL.rstrip("/")
 
     def _headers(self, prefer: Optional[str] = None) -> Dict[str, str]:
-        headers = {
-            "apikey": settings.SUPABASE_SERVICE_ROLE_KEY,
-            "Authorization": f"Bearer {settings.SUPABASE_SERVICE_ROLE_KEY}",
-            "Content-Type": "application/json",
-        }
+        headers = {**service_headers(), "Content-Type": "application/json"}
         if prefer:
             headers["Prefer"] = prefer
         return headers
