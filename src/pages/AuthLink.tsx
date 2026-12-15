@@ -45,7 +45,9 @@ export default function AuthLink() {
     try {
       const { error } = await supabase.auth.updateUser({ password });
       if (error) throw error;
-      await supabase.auth.signOut(); setState('saved'); setPassword(''); setConfirm('');
+      setState('saved'); setPassword(''); setConfirm('');
+      // A failed sign-out must not report a successful password change as a failure.
+      try { await supabase.auth.signOut(); } catch { /* The updated password is already stored. */ }
     } catch (error) {
       const authError = error as { status?: number; code?: string };
       setMessage(authError.status === 429 || authError.code === 'over_request_rate_limit'
