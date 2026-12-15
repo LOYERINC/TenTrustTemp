@@ -12,6 +12,7 @@ import { formatScreeningError, screeningApi, ScreeningPackage } from '../lib/scr
 import { redirectToPaymentCheckout } from '../lib/paymentCheckout';
 import { OrderStatus, paymentReturnPath } from '../lib/paymentReturn';
 import { formatNaira, toTitleCase } from '../utils/format.js';
+import { getLandlordVerificationCases, getMyVerificationCases, VerificationCaseListItem } from '../lib/verificationApi';
 
 interface RequestRow {
   check_status?: Record<string,string>;
@@ -27,6 +28,7 @@ export default function Dashboard() {
   const {manualReview}=useServiceMode();
   const { user, logout, isLoading: authLoading } = useAuth(); const navigate = useNavigate();
   const [rows,setRows]=useState<RequestRow[]>([]); const [packageCatalog,setPackageCatalog]=useState<ScreeningPackage[]>([]);
+  const [tenantCases,setTenantCases]=useState<VerificationCaseListItem[]>([]); const [landlordCases,setLandlordCases]=useState<VerificationCaseListItem[]>([]); const [caseListError,setCaseListError]=useState('');
   const [loading,setLoading]=useState(true); const [busy,setBusy]=useState(false); const [error,setError]=useState('');
   const [filter,setFilter]=useState<Filter>('All'); const [createOpen,setCreateOpen]=useState(false); const [tenantLink,setTenantLink]=useState(''); const [paymentConfirming,setPaymentConfirming]=useState(false); const [tierStep,setTierStep]=useState(true);
   const [report,setReport]=useState<ReportRow|null>(null); const [fieldError,setFieldError]=useState(''); const [copied,setCopied]=useState(false);
@@ -47,8 +49,17 @@ export default function Dashboard() {
     finally { setLoading(false); hasCompletedInitialLoad.current=true; }
   },[]);
 
-  useEffect(()=>{ if(authLoading)return; if(!user){navigate('/auth?returnTo='+encodeURIComponent(location.pathname+location.search));return;} void refresh(); },[user,authLoading,navigate,refresh,location.pathname,location.search]);
-  useEffect(()=>{const timer=window.setInterval(()=>void refresh(),20000);return()=>window.clearInterval(timer);},[refresh]);
+  const refreshVerificationCases=useCallback(async()=>{
+    try {
+      const [owned, shared]=await Promise.all([getMyVerificationCases(),getLandlordVerificationCases()]);
+      setTenantCases(owned); setLandlordCases(shared); setCaseListError('');
+    } catch {
+      setCaseListError('Verification cases could not be loaded. Try refreshing this page.');
+    }
+  },[]);
+
+  useEffect(()=>{ if(authLoading)return; if(!user){navigate('/auth?returnTo='+encodeURIComponent(location.pathname+location.search));return;} void refresh(); void refreshVerificationCases(); },[user,authLoading,navigate,refresh,refreshVerificationCases,location.pathname,location.search]);
+  useEffect(()=>{const timer=window.setInterval(()=>{void refresh();void refreshVerificationCases();},20000);return()=>window.clearInterval(timer);},[refresh,refreshVerificationCases]);
   useEffect(()=>{
     if(authLoading || !user)return;
     const query=new URLSearchParams(window.location.search); const id=query.get('screening'); const reference=query.get('paid_reference')||query.get('reference')||query.get('trxref')||query.get('tx_ref');
@@ -156,13 +167,32 @@ export default function Dashboard() {
     </Container></header>
     <Container as="main" className="dashboard-main"><div className="dashboard-heading"><div><h1>Hello, {toTitleCase(user?.firstName||'there')}</h1><p>Here's where your tenant checks live.</p><a className="text-sm font-semibold text-blue-800 underline" href="mailto:contact@tentrust.com.ng?subject=Payment%20support">Contact support</a><span aria-hidden="true"> · </span><a className="text-sm font-semibold text-blue-800 underline" href="https://wa.me/2349058283054" target="_blank" rel="noopener noreferrer">Contact us on WhatsApp</a></div></div>
       {error&&<div className="dashboard-error" role="alert"><AlertCircle size={20}/><p>{error}</p><button type="button" onClick={()=>void refresh()}>Retry</button><button className="dashboard-error-dismiss" type="button" aria-label="Dismiss error" onClick={()=>setError('')}><X size={18}/></button></div>}
-      <div className="dashboard-stats"><StatCard label="Total requests" value={rows.length} icon={<FileText size={21}/>}/><StatCard label="Pending" value={pending} icon={<Clock size={21}/>}/><StatCard label="Completed" value={completed} icon={<CheckCircle2 size={21}/>}/></div>
-      <section className="dashboard-verifications" id="verifications" aria-labelledby="requests-title"><div className="dashboard-list-heading"><div><h2 id="requests-title">Verifications</h2></div><label className={`dashboard-search${rows.length===0?' is-disabled':''}`}><Search size={18}/><span className="sr-only">Search verifications</span><input value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} placeholder="Search tenants or properties" disabled={rows.length===0} aria-disabled={rows.length===0}/></label></div>
+      <div className="dashboard-stats"><StatCard label="Screening requests" value={rows.length} icon={<FileText size={21}/>}/><StatCard label="Pending" value={pending} icon={<Clock size={21}/>}/><StatCard label="Completed" value={completed} icon={<CheckCircle2 size={21}/>}/></div>
+      <section className="dashboard-verifications" id="verifications" aria-labelledby="requests-title"><div className="dashboard-list-heading"><div><h2 id="requests-title">Screening requests</h2></div><label className={`dashboard-search${rows.length===0?' is-disabled':''}`}><Search size={18}/><span className="sr-only">Search verifications</span><input value={searchQuery} onChange={e=>setSearchQuery(e.target.value)} placeholder="Search tenants or properties" disabled={rows.length===0} aria-disabled={rows.length===0}/></label></div>
         <div className="dashboard-controls"><div className="dashboard-tabs" role="tablist" aria-label="Filter requests">{(['All','Pending','Completed'] as Filter[]).map(tab=>{const count=tab==='All'?rows.length:tab==='Completed'?completed:pending;return <button key={tab} role="tab" aria-selected={filter===tab} aria-disabled={rows.length===0} disabled={rows.length===0} className={`dashboard-tab ${filter===tab?'is-active':''}`} onClick={()=>setFilter(tab)}>{tab}<span>{count}</span></button>;})}</div></div>
-        {loading?<div className="dashboard-skeletons" aria-label="Loading verifications" role="status">{Array.from({length:3},(_,i)=><div key={i} className="dashboard-skeleton"/>)}</div>:rows.length===0?<Card className="dashboard-empty-card"><div className="dashboard-empty"><span className="dashboard-empty-icon"><CheckCircle2 size={26}/></span><h3>No verifications yet</h3><p>Start your first one in under a minute.</p><ol className="dashboard-empty-steps"><li><b>1</b>Enter details</li><li><b>2</b>Tenant consents</li><li><b>3</b>Get result</li></ol><Button onClick={()=>requestButton()}><Plus size={18}/> New verification</Button><button ref={sampleTriggerRef} className="dashboard-sample-trigger" type="button" onClick={()=>setSampleOpen(true)}>See a sample report</button></div><div className="dashboard-empty-pricing"><div className="dashboard-tier-chips">{tiers.map(tier=><a key={tier.id} href="#new-verification" className="dashboard-tier-chip-link" onClick={event=>{event.preventDefault();requestButton(tier.id);}}><span className="dashboard-tier-chip-title"><strong>{tier.name}</strong>{tier.recommended&&<small>Recommended</small>}</span><span className="dashboard-tier-chip-description">{tier.description}</span><b>{formatNaira(tier.price)}</b></a>)}</div><Link to="/pricing">View pricing <ArrowRight size={15}/></Link></div></Card>:filtered.length===0?<Card><div className="dashboard-no-results"><Search size={22}/><p>No verifications match that search.</p><button type="button" onClick={()=>{setSearchQuery('');setFilter('All');}}>Clear filters</button></div></Card>:<>
+        {loading?<div className="dashboard-skeletons" aria-label="Loading verifications" role="status">{Array.from({length:3},(_,i)=><div key={i} className="dashboard-skeleton"/>)}</div>:rows.length===0?<Card className="dashboard-empty-card"><div className="dashboard-empty"><span className="dashboard-empty-icon"><CheckCircle2 size={26}/></span><h3>No screening requests yet</h3><p>Start your first one in under a minute.</p><ol className="dashboard-empty-steps"><li><b>1</b>Enter details</li><li><b>2</b>Tenant consents</li><li><b>3</b>Get result</li></ol><Button onClick={()=>requestButton()}><Plus size={18}/> New verification</Button><button ref={sampleTriggerRef} className="dashboard-sample-trigger" type="button" onClick={()=>setSampleOpen(true)}>See a sample report</button></div><div className="dashboard-empty-pricing"><div className="dashboard-tier-chips">{tiers.map(tier=><a key={tier.id} href="#new-verification" className="dashboard-tier-chip-link" onClick={event=>{event.preventDefault();requestButton(tier.id);}}><span className="dashboard-tier-chip-title"><strong>{tier.name}</strong>{tier.recommended&&<small>Recommended</small>}</span><span className="dashboard-tier-chip-description">{tier.description}</span><b>{formatNaira(tier.price)}</b></a>)}</div><Link to="/pricing">View pricing <ArrowRight size={15}/></Link></div></Card>:filtered.length===0?<Card><div className="dashboard-no-results"><Search size={22}/><p>No verifications match that search.</p><button type="button" onClick={()=>{setSearchQuery('');setFilter('All');}}>Clear filters</button></div></Card>:<>
           <div className="dashboard-table"><table><thead><tr><th>Tenant</th><th>Tier</th><th>Status</th><th>Date created</th><th><span className="sr-only">Action</span></th></tr></thead><tbody>{filtered.map(row=><tr key={row.id}><td><strong>{row.tenant_name}</strong><small>{row.property_title||'Rental application'}</small></td><td><span className="dashboard-tier-badge">{tierLabel(row.package_id)}</span></td><td><span className={`dashboard-status ${(inReview(row)?'tt-status-pending':statusClass(row.status))}`}>{inReview(row)?'In review':row.status==='complete'?'Completed':['failed','incomplete','declined','expired'].includes(row.status)?'Failed':'Pending'}</span></td><td>{new Date(row.created_at).toLocaleDateString()}</td><td><button className="dashboard-report-link" type="button" onClick={()=>void openReport(row)}>View report <ArrowRight size={15}/></button></td></tr>)}</tbody></table></div>
           <div className="dashboard-mobile-list">{filtered.map(row=><article className="dashboard-mobile-row" key={row.id}><div className="dashboard-mobile-row-top"><strong>{row.tenant_name}</strong><span className={`dashboard-status ${(inReview(row)?'tt-status-pending':statusClass(row.status))}`}>{inReview(row)?'In review':row.status==='complete'?'Completed':['failed','incomplete','declined','expired'].includes(row.status)?'Failed':'Pending'}</span></div><p>{row.property_title||'Rental application'}</p><div className="dashboard-mobile-meta"><span className="dashboard-tier-badge">{tierLabel(row.package_id)}</span><time>{new Date(row.created_at).toLocaleDateString()}</time><button className="dashboard-report-link" type="button" onClick={()=>void openReport(row)}>View report <ArrowRight size={15}/></button></div></article>)}</div>
         </>}
+      </section>
+      <section className="dashboard-verifications" aria-labelledby="verification-cases-title">
+        <div className="dashboard-list-heading"><h2 id="verification-cases-title">Verification cases</h2></div>
+        {caseListError && <p role="alert">{caseListError}</p>}
+        {tenantCases.length === 0 && landlordCases.length === 0 && !caseListError && <p>No verification cases linked to this account yet.</p>}
+        {tenantCases.length > 0 && <div className="dashboard-mobile-list">
+          {tenantCases.map(item => <article className="dashboard-mobile-row" key={item.id}>
+            <div className="dashboard-mobile-row-top"><strong>{item.tenant_first_name}</strong><span className="dashboard-status">{item.status.replaceAll('_',' ')}</span></div>
+            <p>Assessment: {item.overall_result === 'review' ? 'Needs review' : item.overall_result}</p>
+            <Link className="dashboard-report-link" to={`/verification?case=${item.id}`}>Open my verification <ArrowRight size={15}/></Link>
+          </article>)}
+        </div>}
+        {landlordCases.length > 0 && <div className="dashboard-mobile-list">
+          {landlordCases.map(item => <article className="dashboard-mobile-row" key={item.id}>
+            <div className="dashboard-mobile-row-top"><strong>{item.tenant_first_name}</strong><span className="dashboard-status">{item.status.replaceAll('_',' ')}</span></div>
+            <p>Assessment: {item.overall_result === 'review' ? 'Needs review' : item.overall_result}</p>
+            <Link className="dashboard-report-link" to={`/landlord/verification/${item.id}`}>View shared summary <ArrowRight size={15}/></Link>
+          </article>)}
+        </div>}
       </section>
     </Container>
 

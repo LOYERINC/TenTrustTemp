@@ -126,6 +126,25 @@ export interface LandlordSummary {
   verifiedAt: string | null;
 }
 
+export interface VerificationCaseListItem {
+  id: string;
+  tenant_first_name: string;
+  status: string;
+  overall_result: 'pass' | 'review' | 'fail' | 'pending';
+  created_at: string;
+  expires_at: string;
+}
+
+export async function getMyVerificationCases(): Promise<VerificationCaseListItem[]> {
+  const result = await verificationApi<{ items: VerificationCaseListItem[] }>('/api/v1/my/verification-cases');
+  return result.items;
+}
+
+export async function getLandlordVerificationCases(): Promise<VerificationCaseListItem[]> {
+  const result = await verificationApi<{ items: VerificationCaseListItem[] }>('/api/v1/landlord/verification-cases');
+  return result.items;
+}
+
 export interface VerificationIssue {
   field?: string;
   message: string;
@@ -429,15 +448,15 @@ export interface AdminEvidenceResponse {
     job_title?: string | null;
     employment_type?: string;
     monthly_income_kobo?: number;
-    verification_status?: string;
+    status?: string;
     document_url?: string | null;
     cac_number?: string | null;
   }>;
   address: Array<{
     id: string;
-    address_text?: string | null;
+    address?: string | null;
     proof_type?: string;
-    verification_status?: string;
+    status?: string;
     proof_url?: string | null;
   }>;
   references: Array<{
@@ -459,13 +478,15 @@ export async function getAdminVerificationCases(
   status = 'needs_review',
   limit = 25,
   offset = 0,
-  reason = 'Admin reviewer checking pending verification cases'
+  reason = 'Admin reviewer checking pending verification cases',
+  caseId = ''
 ): Promise<AdminQueueResponse> {
   const query = new URLSearchParams({
     status,
     limit: String(limit),
     offset: String(offset),
   });
+  if (caseId) query.set('case_id', caseId);
   return verificationApi<AdminQueueResponse>(
     `/api/v1/admin/verification-cases?${query}`,
     {},
@@ -530,6 +551,23 @@ export async function submitAdminAddressDecision(
       method: 'POST',
       body: JSON.stringify(payload),
     }
+  );
+}
+
+export async function submitAdminReferenceDecision(
+  caseId: string,
+  referenceId: string,
+  payload: {
+    status: 'responded' | 'failed';
+    paid_on_time?: boolean;
+    property_condition?: 'good' | 'fair' | 'poor';
+    would_rent_again?: boolean;
+    reason: string;
+  }
+): Promise<any> {
+  return verificationApi(
+    `/api/v1/admin/verification-cases/${caseId}/references/${referenceId}/record`,
+    { method: 'POST', body: JSON.stringify(payload) }
   );
 }
 

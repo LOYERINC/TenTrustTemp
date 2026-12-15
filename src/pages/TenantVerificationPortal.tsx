@@ -78,6 +78,8 @@ export default function TenantVerificationPortal() {
   const { token = '' } = useParams<{ token: string }>();
   const [searchParams, setSearchParams] = useSearchParams();
   const caseIdFromQuery = searchParams.get('case') || '';
+  const landlordIdFromQuery = searchParams.get('landlord') || '';
+  const propertyIdFromQuery = searchParams.get('property') || '';
 
   const [request, setRequest] = useState<PublicRequest | null>(null);
   const [policy, setPolicy] = useState<VerificationPolicy | null>(null);
@@ -217,7 +219,10 @@ export default function TenantVerificationPortal() {
   useEffect(() => {
     if (!caseId) return;
     getCaseSummary(caseId)
-      .then(res => setSummary(res))
+      .then(res => {
+        setSummary(res);
+        if (res.overallResult !== 'pending') setActiveStep('summary');
+      })
       .catch(() => {});
   }, [caseId, activeStep]);
 
@@ -268,12 +273,19 @@ export default function TenantVerificationPortal() {
       setError('Verification policy is unavailable. Refresh this page before continuing.');
       return;
     }
+    const uuidPattern = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+    if ((landlordIdFromQuery || propertyIdFromQuery) &&
+      (!uuidPattern.test(landlordIdFromQuery) || !uuidPattern.test(propertyIdFromQuery))) {
+      setError('The property invitation link is incomplete or invalid. Ask for a new link.');
+      return;
+    }
     setBusy(true);
     setError('');
     try {
       const created = await createVerificationCase({
         tenant_first_name: firstName,
         monthly_rent_kobo: rent * 100,
+        ...(landlordIdFromQuery ? { landlord_id: landlordIdFromQuery, property_id: propertyIdFromQuery } : {}),
       });
       setCaseId(created.caseId);
       setSearchParams({ case: created.caseId }, { replace: true });
@@ -1695,14 +1707,26 @@ export default function TenantVerificationPortal() {
                   <div className="w-16 h-16 rounded-full bg-emerald-100 text-emerald-600 mx-auto flex items-center justify-center mb-3">
                     <BadgeCheck size={36} />
                   </div>
-                  <h2 className="text-2xl font-bold text-slate-900">Verification Submitted</h2>
+                  <h2 className="text-2xl font-bold text-slate-900">{summary?.overallResult && summary.overallResult !== 'pending' ? 'Verification Reviewed' : 'Verification Submitted'}</h2>
                   <p className="text-sm text-slate-600 mt-1 max-w-md mx-auto">
-                    Your evidence package has been securely submitted and logged for human reviewer verification.
+                    {summary?.overallResult && summary.overallResult !== 'pending'
+                      ? 'A human reviewer has recorded an assessment of your submitted evidence.'
+                      : 'Your evidence package has been securely submitted and logged for human reviewer verification.'}
                   </p>
                 </div>
 
+                {summary && !isMockMode && <div className="my-6 rounded-xl border border-slate-200 bg-slate-50 p-4 space-y-3">
+                  <p className="text-sm font-semibold text-slate-900">Overall assessment: <span className="capitalize">{summary.overallResult === 'review' ? 'Needs review' : summary.overallResult}</span></p>
+                  <div className="grid gap-2 sm:grid-cols-2">
+                    {summary.checks.map(check => <p key={check.name} className="text-sm text-slate-700"><strong>{check.name}:</strong> {check.status}</p>)}
+                  </div>
+                  {summary.reasons.length > 0 && <ul className="list-disc pl-5 text-sm text-slate-600 space-y-1">
+                    {summary.reasons.map((reason, index) => <li key={`${index}-${reason}`}>{reason}</li>)}
+                  </ul>}
+                </div>}
+
                 {/* Evidence Checklist */}
-                <div className="my-6 space-y-3">
+                {(!summary || summary.overallResult === 'pending') && <div className="my-6 space-y-3">
                   <h3 className="text-xs font-bold uppercase tracking-wider text-slate-500">Verification Checklist</h3>
                   <div className="grid gap-2 text-sm">
                     <div className="flex items-center justify-between p-3 rounded-xl bg-slate-50 border border-slate-200">
@@ -1757,7 +1781,7 @@ export default function TenantVerificationPortal() {
                       </div>
                     )}
                   </div>
-                </div>
+                </div>}
 
                 {/* Mock Review Breakdown Card */}
                 {isMockMode && (

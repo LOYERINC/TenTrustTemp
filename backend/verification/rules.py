@@ -107,6 +107,8 @@ def evidence_score(
         )
     if references == "negative":
         reasons.append("A reference reported a concern; review it with the tenant.")
+    if references == "unverified":
+        reasons.append("A submitted reference could not be verified.")
     if guarantor == "verified":
         reasons.append(
             "Verified guarantor evidence is available for the reviewer to consider."

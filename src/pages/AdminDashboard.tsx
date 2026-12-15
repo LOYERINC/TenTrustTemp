@@ -10,6 +10,7 @@ import {
   submitAdminLivenessDecision,
   submitAdminEmploymentDecision,
   submitAdminAddressDecision,
+  submitAdminReferenceDecision,
   submitAdminFinalDecision,
   AdminEvidenceResponse,
   formatVerificationError,
@@ -19,6 +20,8 @@ type Resource = 'users' | 'waitlist' | 'payments' | 'screenings' | 'emails' | 'v
 type Row = Record<string, string | number | boolean | null>;
 type Page = { items: Row[]; has_more: boolean };
 type Overview = { metrics: Record<string, number | boolean | string | null>; checked_at: string };
+type ReferenceDraft = { status: '' | 'responded' | 'failed'; paidOnTime: '' | 'yes' | 'no'; condition: '' | 'good' | 'fair' | 'poor'; rentAgain: '' | 'yes' | 'no'; reason: string };
+const emptyReferenceDraft: ReferenceDraft = { status: '', paidOnTime: '', condition: '', rentAgain: '', reason: '' };
 const config: Record<Resource, { label: string; search: string; statuses: string[]; columns: [string, string][] }> = {
   users: { label: 'Users', search: 'Search email', statuses: ['confirmed', 'unconfirmed'], columns: [['email', 'Email'], ['first_name', 'First name'], ['role', 'Role'], ['status', 'Email status'], ['created_at', 'Joined'], ['last_sign_in_at', 'Last sign-in']] },
   waitlist: { label: 'Waitlist', search: 'Search email', statuses: ['tenant', 'landlord', 'agent', 'other', 'not-specified'], columns: [['name', 'Name'], ['email', 'Email'], ['role', 'Interest'], ['submitted_at', 'Joined']] },
@@ -73,6 +76,8 @@ export default function AdminDashboard() {
   const [finalReason, setFinalReason] = useState('');
   const [decisionBusy, setDecisionBusy] = useState(false);
   const [decisionNotice, setDecisionNotice] = useState('');
+  const [checkReason, setCheckReason] = useState('');
+  const [referenceDrafts, setReferenceDrafts] = useState<Record<string, ReferenceDraft>>({});
 
   const evidenceDialog = useRef<HTMLDialogElement>(null);
 
@@ -100,7 +105,7 @@ export default function AdminDashboard() {
       if (tab === 'verifications') {
         const [overviewRes, queueRes] = await Promise.all([
           screeningApi<Overview>('/api/admin/overview').catch(() => null),
-          getAdminVerificationCases(status || 'needs_review', 25, (page - 1) * 25, 'Admin reviewer refreshing verification queue'),
+          getAdminVerificationCases(status || 'all', 25, (page - 1) * 25, 'Admin reviewer refreshing verification queue', search),
         ]);
         if (current !== version.current) return;
         if (overviewRes) setOverview(overviewRes);
@@ -148,6 +153,8 @@ export default function AdminDashboard() {
     setEvidenceLoading(true);
     setEvidenceError('');
     setDecisionNotice('');
+    setCheckReason('');
+    setReferenceDrafts({});
     try {
       const data = await getAdminCaseEvidence(String(caseRow.id), evidenceReason.trim());
       setEvidence(data);
@@ -159,15 +166,16 @@ export default function AdminDashboard() {
   }
 
   async function recordLivenessDecision(checkId: string, status: 'passed' | 'failed' | 'manual_review') {
-    if (!inspectCase) return;
+    if (!inspectCase || checkReason.trim().length < 10) return;
     setDecisionBusy(true);
     setEvidenceError('');
     try {
       await submitAdminLivenessDecision(String(inspectCase.id), checkId, {
         status,
-        reason: 'Reviewer visual comparison of selfie vs available reference photo',
+        reason: checkReason.trim(),
       });
       setDecisionNotice(`Liveness check updated to ${status}.`);
+      setCheckReason('');
       const updated = await getAdminCaseEvidence(String(inspectCase.id), evidenceReason.trim());
       setEvidence(updated);
     } catch (e) {
@@ -178,16 +186,17 @@ export default function AdminDashboard() {
   }
 
   async function recordEmploymentDecision(status: 'verified' | 'failed') {
-    if (!inspectCase) return;
+    if (!inspectCase || checkReason.trim().length < 10) return;
     setDecisionBusy(true);
     setEvidenceError('');
     try {
       await submitAdminEmploymentDecision(String(inspectCase.id), {
         verification_status: status,
         verification_method: 'document',
-        reason: 'Reviewer checked uploaded pay document and employer details',
+        reason: checkReason.trim(),
       });
       setDecisionNotice(`Employment verification status set to ${status}.`);
+      setCheckReason('');
       const updated = await getAdminCaseEvidence(String(inspectCase.id), evidenceReason.trim());
       setEvidence(updated);
     } catch (e) {
@@ -198,19 +207,57 @@ export default function AdminDashboard() {
   }
 
   async function recordAddressDecision(addressId: string, status: 'verified' | 'failed') {
-    if (!inspectCase) return;
+    if (!inspectCase || checkReason.trim().length < 10) return;
     setDecisionBusy(true);
     setEvidenceError('');
     try {
       await submitAdminAddressDecision(String(inspectCase.id), addressId, {
         status,
-        reason: 'Reviewer verified address text against utility document',
+        reason: checkReason.trim(),
       });
       setDecisionNotice(`Address verification status set to ${status}.`);
+      setCheckReason('');
       const updated = await getAdminCaseEvidence(String(inspectCase.id), evidenceReason.trim());
       setEvidence(updated);
     } catch (e) {
       setEvidenceError(formatVerificationError(e));
+    } finally {
+      setDecisionBusy(false);
+    }
+  }
+
+  function updateReferenceDraft(referenceId: string, patch: Partial<ReferenceDraft>) {
+    setReferenceDrafts(previous => ({
+      ...previous,
+      [referenceId]: { ...(previous[referenceId] || emptyReferenceDraft), ...patch },
+    }));
+  }
+
+  async function recordReferenceDecision(referenceId: string, type?: string) {
+    if (!inspectCase) return;
+    const draft = referenceDrafts[referenceId] || emptyReferenceDraft;
+    if (!draft.status || draft.reason.trim().length < 10 ||
+      (draft.status === 'responded' && type === 'previous_landlord' &&
+        (!draft.paidOnTime || !draft.condition || !draft.rentAgain))) {
+      setEvidenceError('Choose the reference outcome and enter the requested details with a reason of at least 10 characters.');
+      return;
+    }
+    setDecisionBusy(true);
+    setEvidenceError('');
+    try {
+      await submitAdminReferenceDecision(String(inspectCase.id), referenceId, {
+        status: draft.status,
+        ...(draft.status === 'responded' && type === 'previous_landlord' ? {
+          paid_on_time: draft.paidOnTime === 'yes',
+          property_condition: draft.condition as 'good' | 'fair' | 'poor',
+          would_rent_again: draft.rentAgain === 'yes',
+        } : {}),
+        reason: draft.reason.trim(),
+      });
+      setDecisionNotice('Reference outcome recorded.');
+      setEvidence(await getAdminCaseEvidence(String(inspectCase.id), evidenceReason.trim()));
+    } catch (error) {
+      setEvidenceError(formatVerificationError(error));
     } finally {
       setDecisionBusy(false);
     }
@@ -351,6 +398,17 @@ export default function AdminDashboard() {
                 )}
               </div>
 
+              <label className="block border rounded-xl p-4 bg-white text-sm font-semibold text-slate-800">
+                Reason for the next check decision (at least 10 characters)
+                <textarea
+                  value={checkReason}
+                  onChange={(event) => setCheckReason(event.target.value)}
+                  className="mt-2 w-full rounded-lg border border-slate-300 p-3 font-normal"
+                  rows={2}
+                  placeholder="Describe what you observed in the evidence."
+                />
+              </label>
+
               {/* Liveness Checks */}
               <div className="border rounded-xl p-4 bg-white">
                 <h3 className="font-bold text-base text-slate-900 mb-2">2. Liveness & Selfie Comparison</h3>
@@ -368,9 +426,9 @@ export default function AdminDashboard() {
                           </div>
                         </div>
                         <div className="flex gap-2">
-                          <button disabled={decisionBusy} className={`${button} !bg-emerald-700 !text-white text-xs`} onClick={() => void recordLivenessDecision(chk.id, 'passed')}>Pass</button>
-                          <button disabled={decisionBusy} className={`${button} !bg-amber-600 !text-white text-xs`} onClick={() => void recordLivenessDecision(chk.id, 'manual_review')}>Review</button>
-                          <button disabled={decisionBusy} className={`${button} !bg-red-700 !text-white text-xs`} onClick={() => void recordLivenessDecision(chk.id, 'failed')}>Fail</button>
+                          <button disabled={decisionBusy || checkReason.trim().length < 10} className={`${button} !bg-emerald-700 !text-white text-xs`} onClick={() => void recordLivenessDecision(chk.id, 'passed')}>Pass</button>
+                          <button disabled={decisionBusy || checkReason.trim().length < 10} className={`${button} !bg-amber-600 !text-white text-xs`} onClick={() => void recordLivenessDecision(chk.id, 'manual_review')}>Review</button>
+                          <button disabled={decisionBusy || checkReason.trim().length < 10} className={`${button} !bg-red-700 !text-white text-xs`} onClick={() => void recordLivenessDecision(chk.id, 'failed')}>Fail</button>
                         </div>
                       </div>
                     ))}
@@ -387,13 +445,13 @@ export default function AdminDashboard() {
                       <div key={emp.id} className="p-3 rounded-lg bg-slate-50 border space-y-1">
                         <p>Employer: <strong>{emp.employer_name || '—'}</strong> · Role: <strong>{emp.job_title || '—'}</strong> ({emp.employment_type})</p>
                         <p>Declared Monthly Income: <strong>{emp.monthly_income_kobo ? money(emp.monthly_income_kobo) : '—'}</strong></p>
-                        <p>Status: <strong className="capitalize">{emp.verification_status || 'unverified'}</strong></p>
+                        <p>Status: <strong className="capitalize">{emp.status || 'unverified'}</strong></p>
                         {emp.document_url && (
                           <p><a href={emp.document_url} target="_blank" rel="noreferrer" className="text-blue-700 underline font-semibold">View / Download Pay Document</a></p>
                         )}
                         <div className="pt-2 flex gap-2">
-                          <button disabled={decisionBusy} className={`${button} !bg-emerald-700 !text-white text-xs`} onClick={() => void recordEmploymentDecision('verified')}>Verify Employment</button>
-                          <button disabled={decisionBusy} className={`${button} !bg-red-700 !text-white text-xs`} onClick={() => void recordEmploymentDecision('failed')}>Reject Document</button>
+                          <button disabled={decisionBusy || checkReason.trim().length < 10} className={`${button} !bg-emerald-700 !text-white text-xs`} onClick={() => void recordEmploymentDecision('verified')}>Verify Employment</button>
+                          <button disabled={decisionBusy || checkReason.trim().length < 10} className={`${button} !bg-red-700 !text-white text-xs`} onClick={() => void recordEmploymentDecision('failed')}>Reject Document</button>
                         </div>
                       </div>
                     ))}
@@ -408,17 +466,60 @@ export default function AdminDashboard() {
                   <div className="space-y-3">
                     {evidence.address.map((addr) => (
                       <div key={addr.id} className="p-3 rounded-lg bg-slate-50 border space-y-1">
-                        <p>Address: <strong>{addr.address_text || '—'}</strong></p>
-                        <p>Proof Type: <strong>{addr.proof_type}</strong> · Status: <strong>{addr.verification_status}</strong></p>
+                        <p>Address: <strong>{addr.address || '—'}</strong></p>
+                        <p>Proof Type: <strong>{addr.proof_type || '—'}</strong> · Status: <strong>{addr.status || 'pending'}</strong></p>
                         {addr.proof_url && (
                           <p><a href={addr.proof_url} target="_blank" rel="noreferrer" className="text-blue-700 underline font-semibold">View Address Document</a></p>
                         )}
                         <div className="pt-2 flex gap-2">
-                          <button disabled={decisionBusy} className={`${button} !bg-emerald-700 !text-white text-xs`} onClick={() => void recordAddressDecision(addr.id, 'verified')}>Verify Address</button>
-                          <button disabled={decisionBusy} className={`${button} !bg-red-700 !text-white text-xs`} onClick={() => void recordAddressDecision(addr.id, 'failed')}>Reject</button>
+                          <button disabled={decisionBusy || checkReason.trim().length < 10} className={`${button} !bg-emerald-700 !text-white text-xs`} onClick={() => void recordAddressDecision(addr.id, 'verified')}>Verify Address</button>
+                          <button disabled={decisionBusy || checkReason.trim().length < 10} className={`${button} !bg-red-700 !text-white text-xs`} onClick={() => void recordAddressDecision(addr.id, 'failed')}>Reject</button>
                         </div>
                       </div>
                     ))}
+                  </div>
+                )}
+              </div>
+
+              {/* Reference responses */}
+              <div className="border rounded-xl p-4 bg-white">
+                <h3 className="font-bold text-base text-slate-900 mb-2">5. Reference Responses</h3>
+                {evidence.references.length === 0 ? <p className="text-slate-500">No references supplied; this check is optional.</p> : (
+                  <div className="space-y-4">
+                    {evidence.references.map((ref) => {
+                      const draft = referenceDrafts[ref.id] || emptyReferenceDraft;
+                      return <div key={ref.id} className="p-3 rounded-lg bg-slate-50 border space-y-3">
+                        <p><strong>{ref.name || 'Reference'}</strong> · {human(ref.type || 'reference')} · Status: <strong>{human(ref.status || 'pending')}</strong></p>
+                        {ref.status !== 'responded' && ref.status !== 'failed' && <>
+                          <label className="block text-sm">Outcome
+                            <select className={`${input} mt-1 w-full`} value={draft.status} onChange={e => updateReferenceDraft(ref.id, { status: e.target.value as ReferenceDraft['status'] })}>
+                              <option value="">Choose outcome</option><option value="responded">Responded</option><option value="failed">Could not verify</option>
+                            </select>
+                          </label>
+                          {draft.status === 'responded' && ref.type === 'previous_landlord' && <div className="grid gap-2 sm:grid-cols-3">
+                            <label className="text-sm">Paid rent on time
+                              <select className={`${input} mt-1 w-full`} value={draft.paidOnTime} onChange={e => updateReferenceDraft(ref.id, { paidOnTime: e.target.value as ReferenceDraft['paidOnTime'] })}>
+                                <option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option>
+                              </select>
+                            </label>
+                            <label className="text-sm">Property condition
+                              <select className={`${input} mt-1 w-full`} value={draft.condition} onChange={e => updateReferenceDraft(ref.id, { condition: e.target.value as ReferenceDraft['condition'] })}>
+                                <option value="">Choose</option><option value="good">Good</option><option value="fair">Fair</option><option value="poor">Poor</option>
+                              </select>
+                            </label>
+                            <label className="text-sm">Would rent again
+                              <select className={`${input} mt-1 w-full`} value={draft.rentAgain} onChange={e => updateReferenceDraft(ref.id, { rentAgain: e.target.value as ReferenceDraft['rentAgain'] })}>
+                                <option value="">Choose</option><option value="yes">Yes</option><option value="no">No</option>
+                              </select>
+                            </label>
+                          </div>}
+                          <label className="block text-sm">Audited reference notes
+                            <textarea className={`${input} mt-1 w-full py-2`} minLength={10} maxLength={1000} value={draft.reason} onChange={e => updateReferenceDraft(ref.id, { reason: e.target.value })} />
+                          </label>
+                          <button disabled={decisionBusy || !draft.status || draft.reason.trim().length < 10} className={button} onClick={() => void recordReferenceDecision(ref.id, ref.type)}>Record Reference Outcome</button>
+                        </>}
+                      </div>;
+                    })}
                   </div>
                 )}
               </div>

@@ -334,6 +334,19 @@ async def own_case(
     return await svc.summary(case_id, user, subject=subject_type)
 
 
+@router.get("/my/verification-cases")
+async def my_verification_cases(user=Depends(actor), svc=Depends(service)):
+    return {
+        "items": await svc.repo.rows(
+            "verification_cases",
+            tenant_id="eq." + user,
+            select="id,tenant_first_name,status,overall_result,created_at,expires_at",
+            order="created_at.desc,id.desc",
+            limit="50",
+        )
+    }
+
+
 @router.post("/verification-cases/{case_id}/dispute")
 async def dispute(
     case_id: UUID, payload: s.Dispute, user=Depends(actor), svc=Depends(service)
@@ -373,12 +386,34 @@ async def landlord_summary(case_id: UUID, user=Depends(actor), svc=Depends(servi
     return await svc.summary(case_id, user, role="landlord")
 
 
+@router.get("/landlord/verification-cases")
+async def landlord_verification_cases(user=Depends(actor), svc=Depends(service)):
+    candidates = await svc.repo.rows(
+        "verification_cases",
+        landlord_id="eq." + user,
+        select="id,tenant_first_name,status,overall_result,created_at,expires_at",
+        order="created_at.desc,id.desc",
+        limit="50",
+    )
+    shared = []
+    for row in candidates:
+        try:
+            await svc.case(row["id"], user, role="landlord")
+        except HTTPException as exc:
+            if exc.status_code != 404:
+                raise
+        else:
+            shared.append(row)
+    return {"items": shared}
+
+
 @router.get("/admin/verification-cases")
 async def review_queue(
     status: str = Query(
         "needs_review",
-        pattern="^(draft|consent_given|in_progress|needs_review|completed|expired)$",
+        pattern="^(all|draft|consent_given|in_progress|needs_review|completed|expired)$",
     ),
+    case_id: UUID | None = Query(default=None),
     limit: int = Query(25, ge=1, le=100),
     offset: int = Query(0, ge=0, le=100000),
     user=Depends(require_admin),
@@ -386,10 +421,15 @@ async def review_queue(
     svc=Depends(service),
 ):
     await svc.repo.audit(None, user["id"], "admin", "review_queue_read")
+    filters = {}
+    if status != "all":
+        filters["status"] = "eq." + status
+    if case_id:
+        filters["id"] = "eq." + str(case_id)
     return {
         "items": await svc.repo.rows(
             "verification_cases",
-            status="eq." + status,
+            **filters,
             select="id,status,overall_result,score,created_at,expires_at",
             order="created_at.asc,id.asc",
             limit=str(limit),
@@ -475,6 +515,7 @@ async def review_evidence(
                 else None,
                 "monthly_income_kobo": record["monthly_income_kobo"],
                 "status": record["verification_status"],
+                "employment_type": record["employment_type"],
                 "document_url": await svc.storage.signed_url(
                     record["document_storage_key"]
                 )
@@ -492,6 +533,7 @@ async def review_evidence(
                 if record.get("address_text")
                 else None,
                 "status": record["verification_status"],
+                "proof_type": record["proof_type"],
                 "proof_url": await svc.storage.signed_url(record["proof_storage_key"])
                 if record.get("proof_storage_key")
                 else None,

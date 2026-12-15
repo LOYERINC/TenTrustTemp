@@ -1,6 +1,6 @@
 # TenTrust pre-launch status report
 
-**Date:** 14 December 2026
+**Date:** 15 December 2026
 
 **Release branch:** `codex/verification-demo-release` (local worktree)
 
@@ -10,13 +10,13 @@
 
 | Target | State | Evidence or blocker |
 | --- | --- | --- |
-| Local automated checks | **Passing** | 123 backend tests, 8 verification SQL tests, 14 email/auth tests, 9 email SQL tests, 7 payment unit tests, 7 payment SQL tests, backend lint, TypeScript, and production bundle. |
-| Full local tenant-to-reviewer walkthrough | **API and database path passed; browser pending** | A reduced local Supabase stack ran all 14 migrations with Auth, REST, and Storage. A synthetic tenant completed consent, credit, identity OTP, selfie, employment, address, and reference uploads. A synthetic reviewer opened the stored files, recorded each decision, and completed the case; a linked landlord read the final `review` summary. The actual browser UI has not been walked through. |
+| Local automated checks | **Passing** | 126 backend tests, 8 verification SQL tests, 14 email/auth tests, 9 email SQL tests, 7 payment unit tests, 7 payment SQL tests, backend lint, TypeScript, and production bundle. The backend, lint, TypeScript, and build checks were rerun on 15 December. |
+| Full local tenant-to-reviewer walkthrough | **Desktop browser, 390 px tenant submission, and API/database path passed** | A reduced local Supabase stack ran all 14 migrations with Auth, REST, and Storage. A synthetic tenant completed consent, demo credit, identity OTP, selfie, employment, address, reference, and submission in the desktop browser. A synthetic reviewer opened stored evidence, recorded checks and a final `review` decision; the tenant and linked landlord saw their respective summaries. A second tenant completed consent through submission, including selfie and document uploads, at 390 px using a valid landlord/property invitation link. |
 | Real CreditChek Test API | **Partly verified; direct credit blocked** | The dashboard's copied encrypted Test secret matches the ignored local key, and it created a widget sandbox session with HTTP 200. The same key and documented synthetic BVN reached `/v1/credit/advanced`, but that endpoint returned HTTP 400 requesting production keys. The dashboard Credit Insight page also denied access while the app was in Test status and prompted a switch to Live. No live key was used. |
 | CreditChek widget and app webhooks | **Production settings saved; app still Test** | The widget dashboard shows Production, the stable Render callback URL, and Live secret key signing, with its webhook off. A separate Apps-level Production endpoint was registered and marked Enabled immediately. Its app remains Test, delivery logs are empty, and the new receiver has not been deployed. No Production delivery or customer verification has been completed. |
 | CreditChek direct Identity and Income | **Blocked in Test** | Direct BVN and NIN calls with the documented synthetic identifier and valid Test key both returned HTTP 400 asking for production keys. Income PDF routes rejected the documented `bvn` field; the dashboard's Income and Identity pages denied access in Test mode. No real statement or ID was submitted. |
 | Future CreditChek Live integration | **Code prepared locally; real Live response unverified** | The adapter follows the published Advanced endpoint, requires a separate Live secret and production mode, rejects mismatched/failed responses, and claims each case before a billable lookup. Mocked Live contract, consent, encryption, and SQL tests pass. Account entitlement, funding, a consented real Live response, and billing must be checked after the authorized switch. |
-| Synthetic demo credit flow | **Local API and database checks passing; browser walkthrough pending** | With `ENVIRONMENT=demo` and live CreditChek calls disabled, synthetic BVNs produced both `available` and `no_record` through authenticated local API calls. The available report was stored encrypted. |
+| Synthetic demo credit flow | **Both outcomes passed in browser and API/database** | With `ENVIRONMENT=demo` and live CreditChek calls disabled, synthetic BVNs produced both `available` and `no_record`. The available report was stored encrypted and displayed in the tenant and reviewer browser views. A second synthetic browser case showed the neutral no-record notice and retained `no_record` when revisiting the credit step. |
 | Hosted demo | **Not ready** | Local acceptance is incomplete. The integrated branch has not been pushed or deployed; hosted migrations and configuration remain unchanged. |
 | Paid production | **Not ready** | Provider onboarding, live payment and email delivery, retention scheduling, and legal/pricing gates remain open. |
 
@@ -67,6 +67,11 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 - Signed in synthetic local users and checked case creation, the credit-consent lock, both demo credit results, and audit rows against the local database. Fixed the demo identity session encryption context mismatch found by the local OTP flow; sending and verifying test OTP `123456` then both returned HTTP 200. The repeated synthetic BVN correctly went to manual review because several local test users shared it.
 - Cleared 3.85 GB of disposable npm download cache to make room for Storage. With Storage added to the reduced stack, a second synthetic local flow passed tenant and reviewer authentication, linked property setup, consent, demo credit, identity OTP, selfie/employment/address uploads, reference entry, signed reviewer downloads, four reviewer decisions, final human decision, and the linked landlord summary. No real person or paid provider was used.
 - Found that a landlord-summary request for an unlinked case asked PostgREST to compare a UUID with `None`, returning 503. Fixed it to return 404 before querying the link, and added a regression test.
+- Completed a real local browser walkthrough with synthetic users: tenant sign-in, case creation, consent, identity OTP, selfie and document uploads, demo Credit Insight, and submission; reviewer evidence download/decryption, liveness/employment/address/reference decisions, and final decision; tenant result and linked landlord summary. The shared landlord page showed assessment and check statuses without raw identity numbers, credit report, or evidence files.
+- Fixed the reviewer queue's All filter and case-ID search, corrected employment/address evidence field mappings, and added a reference-outcome form. New cases treat absent references as optional and unreachable references as unverified instead of a negative report. Reviewers must now enter their own reason before each liveness, employment, or address check decision; the earlier canned reasons could misstate what evidence was reviewed.
+- Added signed-in tenant and landlord case lists to the dashboard and a privacy-limited landlord summary page. Completed tenant cases reopen to the saved assessment, including the actual credit status. A property invitation link can pass landlord and property IDs into case creation, subject to backend validation.
+- Rechecked the browser after the last UI changes. The reviewer check buttons remained disabled until a reviewer entered at least 10 characters of audit rationale. The landlord summary, dashboard, and reviewer form fit at 390 px. A separate synthetic tenant case recorded the `no_record` demo credit outcome, showed a neutral notice, and retained that status on revisit. The new case remains an unfinished local test case.
+- Completed a second full tenant submission at 390 px with a valid landlord/property invitation link. Consent, identity and test OTP, synthetic selfie, demo Credit Insight, synthetic income/address PDFs, and final summary all worked. With no reference supplied, the summary correctly showed “Not required.” The local database confirmed the invited landlord and property IDs persisted on the new case. A new reviewer decision and landlord read were not repeated on this second case; those paths passed on the first desktop case.
 - Integrated Brevo email dispatch and event Edge Functions, Auth email templates, queue tests, and local function configuration from the tested source snapshot. Fixed waitlist public-key parsing exposed by the email tests.
 - Recorded the release sequence and gates in `RELEASE_WATERFALL.md`.
 
@@ -74,15 +79,15 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 
 | Check | Result |
 | --- | --- |
-| `python -m unittest discover -s tests` | **123 passed** after the demo OTP and unlinked-summary fixes |
+| `python -m unittest discover -s tests` | **126 passed** on 15 December, including tenant/landlord case access, credit summary, and reference rules |
 | `python -m ruff check verification tests/test_verification.py tests/test_creditchek_webhook.py --select E4,E7,E9,F` | **Passed** |
 | `node --liftoff-only --no-wasm-tier-up --test scripts/test-verification-db.mjs` | **8 passed**, including the credit request claim and late-write protection |
 | `npm run test:email` | **14 passed** after integration |
 | `npm run test:email:db` | **9 passed** after integration |
 | `npm run test:payments` | **7 passed** earlier on this integrated branch |
 | `npm run test:payments:db` | **7 passed** earlier on this integrated branch |
-| `node --max-old-space-size=1024 node_modules/typescript/bin/tsc --noEmit` | **Passed** after the disclosure and reviewer-status changes |
-| `npm run build` | **Passed** after the disclosure and reviewer-status changes |
+| `node --max-old-space-size=768 node_modules/typescript/bin/tsc --noEmit` | **Passed** on 15 December after the reviewer-reason field |
+| `npm run build` | **Passed** on 15 December after the reviewer-reason field |
 | `npm ci --dry-run --offline --ignore-scripts` | **Passed** with the updated lockfile |
 | Real CreditChek Test Advanced request | **Failed at provider: HTTP 400 environment/key mismatch** |
 | CreditChek Test-key widget session request | **HTTP 200: session created**; the key is valid for the documented widget sandbox |
@@ -98,13 +103,16 @@ The [CreditChek authentication guide](https://docs.creditchek.africa/auth/) conf
 | Local tenant consent and demo credit API | **Passed**: credit denied before consent; consent accepted; synthetic BVNs returned `available` and `no_record`; available report encrypted with audit entries |
 | Local demo identity OTP | **Passed after fix**: start, OTP send, and OTP verify returned HTTP 200; reused synthetic BVN entered manual review |
 | Local Storage and tenant-to-reviewer API flow | **Passed**: three evidence uploads, three reviewer signed downloads, four reviewer check decisions, final human decision, and linked landlord summary (`review`) |
-| Full browser walkthrough | **Pending**: the same sequence has not yet been exercised through the tenant and reviewer web interfaces. |
+| Full desktop browser walkthrough | **Passed** through tenant, reviewer, and linked landlord web interfaces with synthetic local data. The reviewer-reason control was rechecked in the browser; TypeScript and production build pass. |
+| 390 px mobile viewport walkthrough | **Passed** for dashboard, landlord summary, reviewer evidence form, and tenant consent-through-submission with selfie and document uploads. |
+| Landlord/property invitation link | **Passed** in the mobile browser: the case was created from the link, and local Postgres stored the expected landlord and property IDs. |
+| Synthetic no-record credit browser check | **Passed**: neutral notice shown and persisted status shown on revisit. |
 
-The verification SQL tests use an embedded database and verify consent locks, audit, row permissions, revocation purge, and credit migration behavior. The reduced local stack additionally exercised real local Postgres, Auth, Storage, and the end-to-end API path. Browser interaction, external email delivery, and paid-provider behavior remain separate checks.
+The verification SQL tests use an embedded database and verify consent locks, audit, row permissions, revocation purge, and credit migration behavior. The reduced local stack additionally exercised real local Postgres, Auth, Storage, and the end-to-end API/browser path. Mobile layout, external email delivery, and paid-provider behavior remain separate checks.
 
 ## Remaining waterfall gates
 
-1. **Local interface:** Complete the tenant, reviewer, and landlord walkthrough in the actual web interfaces, including mobile layout. The equivalent authenticated API and database path has passed with Storage. Check both available and no-record credit displays and verify that the final reviewer action appears to the landlord.
+1. **Local interface:** The desktop tenant, reviewer, and landlord walkthrough, both demo credit outcomes, the reviewer-reason control, the 390 px tenant upload and submission flow, and landlord/property invitation link passed. Do a final smoke walkthrough of the exact reviewed commit in the hosted demo only after the remaining external gates below are satisfied. The second mobile case has not undergone a second reviewer/landlord pass; the first desktop case covered those paths.
 2. **CreditChek Test contract:** The present dashboard and public Advanced page do not expose a working direct Credit Insight Test route: the dashboard denies Test access, and the API rejects the valid Test key. If CreditChek adds or enables a supported Test route, repeat the synthetic BVN probe and verify encrypted persistence and reviewer decryption. Keep the synthetic demo adapter active until that route works; do not substitute a live key or switch the app to Live to pass this gate. No provider message was sent.
    - For **widget identity/liveness**, finish a no-charge Test verification and confirm the session reaches `completed` using the server API. The Development widget is configured, but the preview warns of a non-refundable charge at the final step. Then design the TenTrust consented case binding, encrypted profile/photo storage, webhook verification and retention before putting the widget into the tenant flow.
    - For **Income Insight and direct Identity**, obtain a CreditChek supported Test contract or account entitlement that accepts the Test key. The published Income request docs conflict with the observed `bvn` validation. Keep these direct calls disabled in TenTrust until a successful synthetic response and webhook contract can be tested; do not use Live to bypass the Test gate.

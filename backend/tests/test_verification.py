@@ -133,6 +133,25 @@ class RulesTests(unittest.TestCase):
 
 
 class AdditionalRulesTests(unittest.TestCase):
+    def test_optional_and_failed_references_reach_review(self):
+        bundle = {
+            "identity_records": [{"status": "verified"}],
+            "liveness_checks": [{"status": "passed"}],
+            "employment_records": [{"verification_status": "verified"}],
+            "affordability_checks": [{"result": "pass"}],
+            "address_records": [{"verification_status": "verified"}],
+            "references": [],
+            "guarantors": [],
+        }
+        optional = VerificationService.evaluate(None, bundle)
+        self.assertEqual(optional["checks"]["references"], "not_required")
+        self.assertEqual(optional["result"], "review")
+        bundle["references"] = [{"status": "failed"}]
+        failed = VerificationService.evaluate(None, bundle)
+        self.assertEqual(failed["checks"]["references"], "unverified")
+        self.assertEqual(failed["result"], "review")
+        self.assertTrue(any("could not be verified" in reason for reason in failed["reasons"]))
+
     def test_unverified_employment_with_and_without_guarantor_requires_human_review(
         self,
     ):
@@ -952,6 +971,43 @@ class HttpIntegrationTests(unittest.TestCase):
             headers=self.landlord,
         )
         self.assertEqual(summary.status_code, 404)
+
+    def test_case_lists_only_expose_owned_or_shared_cases(self):
+        linked = self.setup_case()
+        unlinked = self.post(
+            "verification-cases",
+            {"tenant_first_name": "Ada", "monthly_rent_kobo": 40000},
+        ).json()["caseId"]
+        own = self.client.get("/api/v1/my/verification-cases")
+        self.assertEqual({row["id"] for row in own.json()["items"]}, {linked, unlinked})
+        other = self.client.get(
+            "/api/v1/my/verification-cases", headers={"x-test-actor": OTHER}
+        )
+        self.assertEqual(other.json()["items"], [])
+        shared = self.client.get(
+            "/api/v1/landlord/verification-cases", headers=self.landlord
+        )
+        self.assertEqual([row["id"] for row in shared.json()["items"]], [linked])
+        unshared = self.client.get(
+            "/api/v1/landlord/verification-cases", headers={"x-test-actor": OTHER}
+        )
+        self.assertEqual(unshared.json()["items"], [])
+
+    def test_summary_shows_only_credit_status(self):
+        case_id = self.setup_case()
+        credit_id = str(uuid4())
+        self.repo.tables["credit_checks"] = {
+            credit_id: {
+                "id": credit_id, "case_id": case_id, "subject_type": "tenant",
+                "status": "available", "result_encrypted": "private report",
+            }
+        }
+        response = self.client.get("/api/v1/verification-cases/" + case_id)
+        self.assertEqual(response.status_code, 200)
+        self.assertEqual(response.json()["checks"][-1], {
+            "name": "Credit check", "status": "Report available",
+        })
+        self.assertNotIn("private report", response.text)
 
     def finish_identity(self, case):
         path = "verification-cases/" + case + "/identity"

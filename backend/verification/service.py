@@ -686,8 +686,12 @@ class VerificationService:
 
         refs = bundle["references"]
         references = (
-            "pending"
-            if not refs or any(r["status"] != "responded" for r in refs)
+            "not_required"
+            if not refs
+            else "pending"
+            if any(r["status"] in ("pending", "contacted") for r in refs)
+            else "unverified"
+            if any(r["status"] == "failed" for r in refs)
             else "negative"
             if any(
                 r.get("paid_on_time") is False
@@ -743,6 +747,21 @@ class VerificationService:
             case["id"], actor, role if role != "tenant" else subject, "summary_read"
         )
         statuses = case.get("summary", {}).get("checks", {})
+        credit_rows = await self.repo.rows(
+            "credit_checks",
+            case_id="eq." + case["id"],
+            subject_type="eq.tenant",
+            order="created_at.desc",
+            limit="1",
+        )
+        credit_status = credit_rows[0]["status"] if credit_rows else "not_available"
+        credit_labels = {
+            "available": "Report available",
+            "no_record": "No bureau record",
+            "checking": "Checking",
+            "failed": "Requires review",
+            "not_available": "Not available",
+        }
         names = [
             ("Identity", "identity"),
             ("Liveness", "liveness"),
@@ -781,7 +800,7 @@ class VerificationService:
                 }
                 for title, key in names
             ]
-            + [{"name": "Credit check", "status": "Not available"}],
+            + [{"name": "Credit check", "status": credit_labels.get(credit_status, "Not available")}],
             reasons=case.get("summary", {}).get(
                 "reasons",
                 [
