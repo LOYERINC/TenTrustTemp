@@ -7,7 +7,7 @@ Updated: 15 December 2026. Local demo acceptance is complete. The owner authoriz
 | 1. Baseline | Identify the live Render and Vercel sources, preserve their newer changes, and commit the working source snapshot. | Render follows `LOYERINC/TenTrustTemp:codex/public-demo` at `3af0352`; Vercel production follows `jaisleek/TenTrust:main` at `ac4b2ad`, which has the same tree as the Render base. |
 | 2. Integration | Add verification code and migrations on top of the live branch without replacing existing payment, auth, or screening paths. | Complete at `e3977cc` on `codex/verification-demo-release`, pushed to the LOYERINC fork. Draft PR [#22](https://github.com/jaisleek/TenTrust/pull/22) targets Vercel's source repo. |
 | 3. Local acceptance | Unit, SQL integration and regression checks pass; TypeScript and production bundle build; tenant, reviewer, and landlord flows work against a disposable local database. | **Passed for demo mode.** Full desktop and 390 px tenant browser walkthroughs, reviewer decisions, landlord summary, both synthetic credit outcomes, and property invitation link passed. Direct CreditChek Test APIs remain a separate provider gate; the Test key creates widget sessions but Advanced credit rejects it. |
-| 4. Hosted demo | Apply only reviewed missing migrations, configure demo secrets and reviewer/property setup, deploy the same commit to both hosts, then complete one hosted walkthrough. | **In progress.** Draft PR #22 is published. Vercel requires explicit authorization for the fork preview before it can build. The current Supabase dashboard accounts (`jaisleek` and `LOYERINC`) do not contain the TenTrust project, so hosted migration history and credentials remain inaccessible. Render and Vercel production deployments are unchanged. |
+| 4. Hosted demo | Apply only reviewed missing migrations, configure demo secrets and reviewer/property setup, deploy the same commit to a demo API and preview frontend, then complete one hosted walkthrough. | **In progress.** Draft PR #22 has a passing Vercel preview at `361098e`, but its verification page reports the service unavailable. The existing Render API is still in production/live-payment mode. The current Supabase dashboard accounts (`jaisleek` and `LOYERINC`) do not contain the TenTrust project; the owner account is unknown, so hosted migration history remains inaccessible. Render and Vercel production deployments are unchanged. |
 | 5. Paid production | Provider onboarding, live payment and email delivery, retention scheduling, and legal/pricing approval are complete and evidenced. | Pending provider and owner actions. |
 
 ## Local acceptance evidence
@@ -25,11 +25,11 @@ Updated: 15 December 2026. Local demo acceptance is complete. The owner authoriz
 
 ## Hosted demo order after Phase 3
 
-1. Authorize the reviewed fork PR preview in Vercel. Its preview uses `GEMINI_API_KEY` and the public `VITE_` variables; authorization grants this fork deployment access to those preview values. Vercel production remains on `jaisleek/TenTrust:main` until a separate merge/promotion.
-2. Inspect hosted migration history. Apply only missing migrations in order, including both CreditChek migrations; account for the two November migrations previously applied manually without history bookkeeping.
-3. Verify Render `ENVIRONMENT=demo`, stable encryption/pepper/job secrets, `CREDITCHEK_TEST_MODE=true`, and test-only provider/payment settings. Keep live provider and payment switches off.
+1. **Done:** The owner authorized the reviewed fork PR preview in Vercel; commit `361098e` built successfully. Vercel production remains on `jaisleek/TenTrust:main` until a separate merge/promotion.
+2. Find the GitHub account that owns Supabase project `elsvzazxshrqzwtuappy` and sign in. Inspect hosted migration history. Apply only missing migrations in order, including both CreditChek migrations; account for the two November migrations previously applied manually without history bookkeeping.
+3. Configure a separate demo API for the preview. The existing Render API currently reports `ENVIRONMENT=production`, `demo=false`, and `payment_mode=live`; do not use it as the demo service. Set stable encryption/pepper/job secrets, `CREDITCHEK_TEST_MODE=true`, and test-only provider/payment settings on the demo API. Keep live provider and payment switches off.
 4. Confirm a verified reviewer membership and trusted `verification_property_links` mapping. Configure the authenticated retention job.
-5. Deploy the same reviewed commit to Render and Vercel. Check health, sign-in, consent, identity, selfie, Credit Insight, employment/address, reviewer evidence, and human decision.
+5. Deploy the reviewed backend commit to the demo API, point the Vercel preview at it, and check health, sign-in, consent, identity, selfie, Credit Insight, employment/address, reviewer evidence, and human decision.
 
 ## Paid production gates
 
