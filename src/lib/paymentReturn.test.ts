@@ -27,7 +27,7 @@ test('Supabase confirmation URLs preserve the query before implicit session rene
   const origin='http://127.0.0.1:3000';const target=paymentReturnPath('tt_paid');
   const href=origin+'/auth/callback?'+new URLSearchParams({returnTo:target})+'#access_token=test-only&type=magiclink';
   const client={auth:{verifyOtp:async()=>({error:null}),getSession:async()=>({data:{session:{access_token:'test-only'}},error:null}),getUser:async()=>({data:{user:{id:'owner'}},error:null})}};
-  await verifyAuthLink(client,href,false,{hasToken:true,type:'magiclink'});
+  await verifyAuthLink(client,href,null,{hasToken:true,type:'magiclink'});
   assert.equal(authLinkReturnTo(href,origin),target);
 });
 

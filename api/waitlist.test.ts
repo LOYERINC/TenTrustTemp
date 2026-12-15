@@ -17,6 +17,7 @@ test('waitlist API preserves save and duplicate contracts with a pasted public k
       calls++;
       assert.equal(String(url), 'https://example.supabase.co/rest/v1/waitlist');
       assert.equal(new Headers(init?.headers).get('apikey'), key);
+      assert.equal(new Headers(init?.headers).get('Authorization'), `Bearer ${key}`);
       assert.equal(JSON.parse(String(init?.body)).email, 'test@example.com');
       return new Response(null, { status: 201 });
     };
@@ -25,6 +26,14 @@ test('waitlist API preserves save and duplicate contracts with a pasted public k
     globalThis.fetch = async () => new Response('{}', { status: 409 });
     await handler(request, response); assert.equal(status, 409);
     await handler({ ...request, body: { ...request.body, name: '' } }, response); assert.equal(status, 400);
+    process.env.SUPABASE_ANON_KEY = 'sb_publishable_test-key';
+    globalThis.fetch = async (_url, init) => {
+      const headers = new Headers(init?.headers);
+      assert.equal(headers.get('apikey'), 'sb_publishable_test-key');
+      assert.equal(headers.get('Authorization'), null);
+      return new Response(null, { status: 201 });
+    };
+    await handler(request, response); assert.equal(status, 201);
   } finally {
     globalThis.fetch = originalFetch;
     if (oldUrl === undefined) delete process.env.SUPABASE_URL; else process.env.SUPABASE_URL = oldUrl;

@@ -31,7 +31,7 @@ export default async (request) => {
       method: "POST",
       headers: {
         apikey: anonKey,
-        Authorization: `Bearer ${anonKey}`,
+        ...(anonKey.startsWith('sb_publishable_') ? {} : { Authorization: `Bearer ${anonKey}` }),
         "Content-Type": "application/json",
         Prefer: "return=minimal",
       },

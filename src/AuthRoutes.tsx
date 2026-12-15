@@ -20,7 +20,7 @@ export default function AuthRoutes() {
   if (pathname === '/dashboard' && (legacyQuery.has('reference') || legacyQuery.has('trxref'))) {
     return <Navigate to={legacyReference ? paymentReturnPath(legacyReference) : '/payments/return'} replace/>;
   }
-  const Page = ['/auth/reset-password', '/auth/callback'].includes(pathname) ? AuthLink : pathname === '/auth' ? Auth
+  const Page = ['/auth/reset-password', '/auth/invite', '/auth/callback'].includes(pathname) ? AuthLink : pathname === '/auth' ? Auth
     : pathname === '/payments/return' ? PaymentReturn
     : pathname === '/payments/recover' ? PaymentRecovery
     : pathname === '/dashboard' ? Dashboard

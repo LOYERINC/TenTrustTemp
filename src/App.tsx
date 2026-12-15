@@ -18,6 +18,12 @@ const PrivacyPolicy = lazy(() => import('./pages/PrivacyPolicy'));
 const Pricing = lazy(() => import('./pages/Pricing'));
 
 export default function App() {
+  // Dashboard invitations use the Site URL and arrive at / with an auth fragment.
+  // Move that fragment to the password setup route before Supabase consumes it.
+  if (window.location.pathname === '/' && new URLSearchParams(window.location.hash.slice(1)).get('type') === 'invite'
+    && new URLSearchParams(window.location.hash.slice(1)).has('access_token')) {
+    window.history.replaceState(null, '', '/auth/invite' + window.location.hash);
+  }
   return (
     <BrowserRouter>
       <ServiceModeProvider>

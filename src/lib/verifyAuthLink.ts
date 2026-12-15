@@ -7,7 +7,7 @@ interface LinkClient {
   };
 }
 
-export async function verifyAuthLink(client: LinkClient, href: string, recovery: boolean,
+export async function verifyAuthLink(client: LinkClient, href: string, passwordSetupType: 'recovery' | 'invite' | null,
   implicit: { hasToken: boolean; type: string | null }) {
   const url = new URL(href);
   const fragment = new URLSearchParams(url.hash.slice(1));
@@ -15,10 +15,10 @@ export async function verifyAuthLink(client: LinkClient, href: string, recovery:
   const hash = url.searchParams.get('token_hash');
   const type = url.searchParams.get('type');
   if (hash) {
-    if (recovery ? type !== 'recovery' : !['signup', 'magiclink', 'email', 'invite'].includes(type || '')) throw new Error('Invalid email link');
+    if (passwordSetupType ? type !== passwordSetupType : !['signup', 'magiclink', 'email'].includes(type || '')) throw new Error('Invalid email link');
     const { error } = await client.auth.verifyOtp({ token_hash: hash, type: type as EmailType });
     if (error) throw error;
-  } else if (!implicit.hasToken || (recovery && implicit.type !== 'recovery')) {
+  } else if (!implicit.hasToken || (passwordSetupType && implicit.type !== passwordSetupType)) {
     throw new Error('No recovery or confirmation token');
   }
   const { data: { session }, error } = await client.auth.getSession();

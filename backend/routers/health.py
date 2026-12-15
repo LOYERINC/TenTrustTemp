@@ -1,6 +1,7 @@
 from fastapi import APIRouter
 from config import settings
 from services.manual_identity import encryption_ready
+from services.screening_store import SupabaseStore
 
 router = APIRouter(tags=["Health"])
 
@@ -23,3 +24,12 @@ async def health_check():
             "prembly": "configured" if settings.PREMBLY_SECRET_KEY else "unconfigured"
         }
     }
+
+
+@router.get('/api/ready')
+async def database_readiness():
+    """Check the actual database connection without returning tenant data."""
+    await SupabaseStore().request('GET', 'screening_requests', params={
+        'select': 'id', 'limit': '1',
+    })
+    return {'ready': True, 'database': 'connected'}
