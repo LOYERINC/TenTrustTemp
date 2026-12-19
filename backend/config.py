@@ -27,6 +27,8 @@ class Settings(BaseSettings):
     CREDITCHEK_LIVE_WIDGET_ID: str = ""
     CREDITCHEK_WEBHOOK_ENABLED: bool = False
     CREDITCHEK_APP_WEBHOOK_SECRET: str = Field(default="", repr=False)
+    CREDITCHEK_INCOME_SECRET_KEY: str = Field(default="", repr=False)
+    CREDITCHEK_INCOME_WEBHOOK_SECRET: str = Field(default="", repr=False)
 
     SCREENING_V2_CONSENT_VERSION: str = "2026-10-28-packages-v2"
     SCREENING_V2_ENABLED: bool = False

@@ -2,7 +2,7 @@ import logging
 from fastapi import FastAPI
 from fastapi.middleware.cors import CORSMiddleware
 from config import settings
-from routers import admin, health, mono, prembly, screenings, screening_evidence
+from routers import admin, creditchek_income, health, mono, prembly, screenings, screening_evidence
 from services.screening_store import close_http_clients, initialize_http_clients
 from verification.api import router as verification_router, VerificationBodyLimit
 
@@ -33,6 +33,7 @@ app.add_middleware(
 
 # Register Routers
 app.include_router(screening_evidence.router)
+app.include_router(creditchek_income.router)
 app.include_router(health.router)
 app.include_router(mono.router)
 app.include_router(prembly.router)
