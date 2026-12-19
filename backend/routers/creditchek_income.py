@@ -12,7 +12,7 @@ import time
 from fastapi import APIRouter, HTTPException, Request
 
 from config import settings
-from services.manual_identity import encrypt, encryption_ready
+from services.manual_identity import encrypt
 from services.screening_store import SupabaseStore, configured
 
 DEMO_SUPABASE_URL = "https://whaihcxjuhbkoannmdcv.supabase.co"
@@ -20,7 +20,7 @@ router = APIRouter()
 
 
 def account_binding(account_number: str) -> str:
-    key = settings.TENANT_LINK_SIGNING_KEY or settings.SUPABASE_SERVICE_ROLE_KEY
+    key = settings.CREDITCHEK_INCOME_ACCOUNT_BINDING_KEY
     return hmac.new(key.encode(), f"income:{account_number}".encode(), hashlib.sha256).hexdigest()
 
 
@@ -53,7 +53,8 @@ async def creditchek_income_webhook(request: Request):
         settings.ENVIRONMENT != "demo"
         or settings.SUPABASE_URL.rstrip("/") != DEMO_SUPABASE_URL
         or not configured()
-        or not encryption_ready()
+        or not settings.CREDITCHEK_INCOME_ACCOUNT_BINDING_KEY
+        or not settings.CREDITCHEK_INCOME_EVIDENCE_KEY
     ):
         raise HTTPException(503, "Income Insight demo callback is not configured.")
     secret = settings.CREDITCHEK_INCOME_WEBHOOK_SECRET
@@ -107,5 +108,5 @@ async def creditchek_income_webhook(request: Request):
         await store.patch("screening_private_evidence", pending, {"income_status": "failed", "income_match_hash": None})
         return {"received": True}
     summary = {"average_monthly_income": round(monthly, 2), "source": "creditchek_income_insight", "received_at": stamp()}
-    await store.patch("screening_private_evidence", pending, {"income_status": "complete", "income_match_hash": None, "income_result_encrypted": encrypt(summary, statement["screening_id"])})
+    await store.patch("screening_private_evidence", pending, {"income_status": "complete", "income_match_hash": None, "income_result_encrypted": encrypt(summary, statement["screening_id"], encoded_key=settings.CREDITCHEK_INCOME_EVIDENCE_KEY)})
     return {"received": True}

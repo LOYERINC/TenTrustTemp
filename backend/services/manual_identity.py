@@ -8,9 +8,9 @@ from fastapi import HTTPException
 from config import settings
 
 
-def encryption_key():
+def encryption_key(encoded_key=None):
     try:
-        key = base64.b64decode(settings.ENCRYPTION_KEY, validate=True)
+        key = base64.b64decode(settings.ENCRYPTION_KEY if encoded_key is None else encoded_key, validate=True)
         if len(key) != 32:
             raise ValueError()
         return key
@@ -34,10 +34,10 @@ def consent_version(row):
     return settings.SCREENING_V2_CONSENT_VERSION + ("-prembly-v1" if (row.get("check_status") or {}).get("identity_provider") == "prembly" else "-manual-v1" if manual_case(row) else "")
 
 
-def encrypt(value, screening_id):
+def encrypt(value, screening_id, *, encoded_key=None):
     nonce = os.urandom(12)
     payload = json.dumps(value, separators=(",", ":")).encode()
-    encrypted = AESGCM(encryption_key()).encrypt(nonce, payload, str(screening_id).encode())
+    encrypted = AESGCM(encryption_key(encoded_key)).encrypt(nonce, payload, str(screening_id).encode())
     return "v1." + base64.urlsafe_b64encode(nonce + encrypted).decode()
 
 
